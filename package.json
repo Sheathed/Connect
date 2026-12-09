@@ -1,0 +1,13 @@
+{
+  "name": "saturn-connect",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted multi-user sync, remote control, and playback handoff server for Saturn",
+  "scripts": {
+    "dev:server": "pnpm --filter @saturn-connect/server dev",
+    "dev:web": "pnpm --filter @saturn-connect/web dev",
+    "build": "pnpm --filter @saturn-connect/web build && pnpm --filter @saturn-connect/server build",
+    "start": "pnpm --filter @saturn-connect/server start",
+    "typecheck": "pnpm --filter @saturn-connect/shared typecheck && pnpm --filter @saturn-connect/server typecheck && pnpm --filter @saturn-connect/web check"
+  }
+}

@@ -1,0 +1,14 @@
+services:
+  saturn-connect:
+    build: .
+    container_name: saturn-connect
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    volumes:
+      - ./data:/data
+    environment:
+      - PORT=8090
+      - CONNECT_DATA_DIR=/data
+      # Optional: set your public URL for Authentik OIDC callbacks
+      # - CONNECT_PUBLIC_URL=https://connect.example.com
