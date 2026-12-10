@@ -1,6 +1,6 @@
 FROM node:26-alpine AS builder
 WORKDIR /app
-RUN corepack enable
+RUN npm install -g pnpm
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml* ./
 COPY shared/package.json shared/
