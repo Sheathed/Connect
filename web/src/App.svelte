@@ -850,6 +850,12 @@
                           Buffering...
                         </span>
                       {/if}
+                      {#if playback.currentTrack?.qualityFormat}
+                        <span class="pill-badge tonal">
+                          <m3e-icon name="high_quality" style="font-size: 14px;"></m3e-icon>
+                          {playback.currentTrack.qualityFormat}{playback.currentTrack.qualityBitrate ? ` · ${playback.currentTrack.qualityBitrate} kbps` : ''}
+                        </span>
+                      {/if}
                       {#if playback.currentTrack?.platformId}
                         <span class="pill-badge tonal">
                           <m3e-icon name="music_note" style="font-size: 14px;"></m3e-icon>

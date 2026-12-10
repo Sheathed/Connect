@@ -48,6 +48,8 @@ export interface QueueTrackItem {
   album?: string;
   artUrl?: string;
   durationMs?: number;
+  qualityFormat?: string;
+  qualityBitrate?: number;
   /** Optional platform-specific opaque metadata for reconstructing MediaItem */
   extras?: Record<string, unknown>;
 }
