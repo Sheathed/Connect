@@ -207,6 +207,9 @@
         return 'YouTube Music';
       case 'soundcloud':
         return 'SoundCloud';
+      case 'neurokaraoke':
+      case 'neuro_karaoke':
+        return 'Neuro Karaoke';
       case 'spotify':
         return 'Spotify';
       case 'local':
@@ -1392,7 +1395,7 @@
                             {/if}
                             <div class="text-stack">
                               <div class="row-title">{entry.title}</div>
-                              <div class="row-sub">{entry.artist} · {entry.platformId}</div>
+                              <div class="row-sub">{entry.artist} · {formatPlatformLabel(entry.platformId)}</div>
                             </div>
                           </div>
                           <span class="row-sub mono" style="flex-shrink: 0;">
