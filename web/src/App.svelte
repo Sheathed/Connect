@@ -712,7 +712,7 @@
               </m3e-form-field>
 
               {#if authError}
-                <m3e-callout variant="error">{authError}</m3e-callout>
+                <div class="status-banner error">{authError}</div>
               {/if}
 
               <m3e-button
@@ -1183,7 +1183,7 @@
                         </div>
                       </div>
 
-                      <form class="pair-form" onsubmit={handleApprovePairing}>
+                      <form class="pair-form" onsubmit={handleApprovePairing} novalidate>
                         <m3e-form-field variant="outlined">
                           <label slot="label" for="pair-code">Pairing code</label>
                           <input
@@ -1193,7 +1193,6 @@
                             bind:value={pairCodeInput}
                             placeholder="A7K9M2"
                             maxlength="6"
-                            required
                           />
                         </m3e-form-field>
                         <m3e-button variant="filled" type="submit">
@@ -1203,10 +1202,10 @@
                       </form>
 
                       {#if pairStatus}
-                        <m3e-callout variant="success">{pairStatus}</m3e-callout>
+                        <div class="status-banner success">{pairStatus}</div>
                       {/if}
                       {#if pairError}
-                        <m3e-callout variant="error">{pairError}</m3e-callout>
+                        <div class="status-banner error">{pairError}</div>
                       {/if}
                     </div>
                   </m3e-card>
