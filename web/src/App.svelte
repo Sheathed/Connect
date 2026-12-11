@@ -844,29 +844,10 @@
                 <div slot="content">
                   <div class="np-top">
                     <span class="section-label" style="padding: 0;">Now Playing</span>
-                    <div class="actions-inline" style="flex-wrap: wrap;">
-                      {#if playback.buffering}
-                        <span class="pill-badge tonal">
-                          Buffering...
-                        </span>
-                      {/if}
-                      {#if playback.currentTrack?.qualityFormat}
-                        <span class="pill-badge tonal">
-                          <m3e-icon name="high_quality" style="font-size: 14px;"></m3e-icon>
-                          {playback.currentTrack.qualityFormat}{playback.currentTrack.qualityBitrate ? ` · ${playback.currentTrack.qualityBitrate} kbps` : ''}
-                        </span>
-                      {/if}
-                      {#if playback.currentTrack?.platformId}
-                        <span class="pill-badge tonal">
-                          <m3e-icon name="music_note" style="font-size: 14px;"></m3e-icon>
-                          {formatPlatformLabel(playback.currentTrack.platformId)}
-                        </span>
-                      {/if}
-                      <span class="pill-badge {activeDevice ? 'primary' : ''}">
-                        <m3e-icon name={activeDevice ? platformIcon(activeDevice.platform) : 'speaker_notes_off'} style="font-size: 15px;"></m3e-icon>
-                        {activeDevice ? activeDevice.name : 'No active player'}
-                      </span>
-                    </div>
+                    <span class="np-device-label {activeDevice ? 'active' : ''}">
+                      <m3e-icon name={activeDevice ? platformIcon(activeDevice.platform) : 'speaker_notes_off'} style="font-size: 15px;"></m3e-icon>
+                      <span>{activeDevice ? activeDevice.name : 'No active player'}</span>
+                    </span>
                   </div>
 
                   <div class="np-body">
@@ -886,6 +867,19 @@
                       </div>
                       {#if playback.currentTrack?.album}
                         <div class="np-album">{playback.currentTrack.album}</div>
+                      {/if}
+                      {#if playback.currentTrack?.qualityFormat || playback.currentTrack?.platformId}
+                        <div class="np-tech-meta">
+                          {#if playback.currentTrack?.qualityFormat}
+                            <span>{playback.currentTrack.qualityFormat}{playback.currentTrack.qualityBitrate ? ` · ${playback.currentTrack.qualityBitrate} kbps` : ''}</span>
+                          {/if}
+                          {#if playback.currentTrack?.qualityFormat && playback.currentTrack?.platformId}
+                            <span class="np-dot">·</span>
+                          {/if}
+                          {#if playback.currentTrack?.platformId}
+                            <span>{formatPlatformLabel(playback.currentTrack.platformId)}</span>
+                          {/if}
+                        </div>
                       {/if}
                     </div>
                   </div>
@@ -954,7 +948,7 @@
                       onclick={() => socket?.sendCommand({ kind: 'toggle_play_pause' })}
                     >
                       {#if playback.buffering}
-                        <m3e-loading-indicator style="--m3e-loading-indicator-size: 24px; --m3e-loading-indicator-color: var(--md-sys-color-on-primary);"></m3e-loading-indicator>
+                        <span class="play-fab-spinner" aria-hidden="true"></span>
                       {:else}
                         <m3e-icon name={playback.playing ? 'pause' : 'play_arrow'} style="font-size: 28px;"></m3e-icon>
                       {/if}

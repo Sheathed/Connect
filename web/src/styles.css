@@ -447,6 +447,42 @@ m3e-switch:focus-visible {
   margin-bottom: 16px;
 }
 
+.np-device-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+  min-width: 0;
+  max-width: 60%;
+}
+
+.np-device-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-device-label.active {
+  color: var(--md-sys-color-primary);
+}
+
+.np-tech-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+  opacity: 0.85;
+}
+
+.np-dot {
+  opacity: 0.5;
+}
+
 .np-body {
   display: flex;
   align-items: center;
@@ -569,6 +605,21 @@ m3e-switch:focus-visible {
 .play-fab:active {
   border-radius: 16px;
   transform: scale(0.96);
+}
+
+.play-fab-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  animation: saturn-spin 0.75s linear infinite;
+}
+
+@keyframes saturn-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .volume-row {
