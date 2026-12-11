@@ -698,6 +698,109 @@ app.put('/api/connect/sync/playlists', async (c) => {
   return c.json({ ok: true });
 });
 
+app.patch('/api/connect/sync/playlists/:id', async (c) => {
+  const auth = requireAuth(c);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const id = c.req.param('id');
+  const body = (await c.req.json().catch(() => ({}))) as {
+    op?: string;
+    tracks?: Array<{ id: string; platformId?: string; title?: string; artist?: string }>;
+    trackId?: string;
+    platformId?: string;
+    title?: string;
+    description?: string | null;
+    keepOffline?: boolean;
+    updatedAtMs?: number;
+  };
+
+  const row = database.db
+    .prepare(
+      `SELECT title, description, cover_url, keep_offline, deleted, tracks_json, updated_at_ms
+       FROM sync_playlists WHERE user_id = ? AND id = ?`,
+    )
+    .get(auth.user.id, id) as
+    | {
+        title: string;
+        description: string | null;
+        cover_url: string | null;
+        keep_offline: number;
+        deleted: number;
+        tracks_json: string;
+        updated_at_ms: number;
+      }
+    | undefined;
+
+  if (!row) {
+    return c.json({ error: 'Playlist not found' }, 404);
+  }
+
+  const now = Math.round(body.updatedAtMs || Date.now());
+  let title = row.title;
+  let description = row.description;
+  let keepOffline = row.keep_offline;
+  let tracks: Array<{ id: string; platformId?: string; title?: string; artist?: string }> = [];
+  try {
+    tracks = JSON.parse(row.tracks_json);
+    if (!Array.isArray(tracks)) tracks = [];
+  } catch {
+    tracks = [];
+  }
+
+  switch (body.op) {
+    case 'add_tracks': {
+      const toAdd = Array.isArray(body.tracks) ? body.tracks : [];
+      const existingKeys = new Set(tracks.map((t) => `${t.platformId ?? 'deezer'}:${t.id}`));
+      for (const t of toAdd) {
+        if (!t?.id) continue;
+        const key = `${t.platformId ?? 'deezer'}:${t.id}`;
+        if (existingKeys.add(key)) {
+          tracks.push({
+            id: t.id,
+            platformId: t.platformId ?? 'deezer',
+            title: t.title ?? t.id,
+            artist: t.artist ?? '',
+          });
+        }
+      }
+      break;
+    }
+    case 'remove_track': {
+      if (body.trackId) {
+        const targetPlatform = body.platformId ?? 'deezer';
+        tracks = tracks.filter(
+          (t) => !(t.id === body.trackId && (t.platformId ?? 'deezer') === targetPlatform),
+        );
+      }
+      break;
+    }
+    case 'meta': {
+      if (typeof body.title === 'string' && body.title.trim()) {
+        title = body.title.trim();
+      }
+      if (body.description !== undefined) {
+        description = body.description;
+      }
+      if (typeof body.keepOffline === 'boolean') {
+        keepOffline = body.keepOffline ? 1 : 0;
+      }
+      break;
+    }
+    default:
+      return c.json({ error: 'Unsupported playlist patch op' }, 400);
+  }
+
+  database.db
+    .prepare(
+      `UPDATE sync_playlists
+       SET title = ?, description = ?, keep_offline = ?, deleted = 0, tracks_json = ?, updated_at_ms = MAX(updated_at_ms, ?)
+       WHERE user_id = ? AND id = ?`,
+    )
+    .run(title, description, keepOffline, JSON.stringify(tracks), now, auth.user.id, id);
+
+  hub.notifySyncChanged(auth.user.id, 'playlists');
+  return c.json({ ok: true });
+});
+
 app.delete('/api/connect/sync/playlists/:id', (c) => {
   const auth = requireAuth(c);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
