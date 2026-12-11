@@ -948,7 +948,7 @@
                       onclick={() => socket?.sendCommand({ kind: 'toggle_play_pause' })}
                     >
                       {#if playback.buffering}
-                        <span class="play-fab-spinner" aria-hidden="true"></span>
+                        <m3e-loading-indicator style="--m3e-loading-indicator-active-indicator-size: 26px; --m3e-loading-indicator-active-indicator-color: var(--md-sys-color-on-primary);"></m3e-loading-indicator>
                       {:else}
                         <m3e-icon name={playback.playing ? 'pause' : 'play_arrow'} style="font-size: 28px;"></m3e-icon>
                       {/if}

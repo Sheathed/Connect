@@ -607,21 +607,6 @@ m3e-switch:focus-visible {
   transform: scale(0.96);
 }
 
-.play-fab-spinner {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2.5px solid color-mix(in srgb, currentColor 28%, transparent);
-  border-top-color: currentColor;
-  animation: saturn-spin 0.75s linear infinite;
-}
-
-@keyframes saturn-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .volume-row {
   display: flex;
   align-items: center;
