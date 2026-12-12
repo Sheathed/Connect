@@ -559,6 +559,67 @@ app.put('/api/connect/sync/settings', async (c) => {
   return c.json({ rev: nextRev, updatedAtMs: now, data: clean });
 });
 
+app.patch('/api/connect/sync/settings', async (c) => {
+  const auth = requireAuth(c);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { data?: Record<string, unknown> };
+  const delta = stripForbiddenSettings(body.data ?? {});
+  const now = Date.now();
+  const row = database.db
+    .prepare('SELECT rev, data_json FROM sync_settings WHERE user_id = ?')
+    .get(auth.user.id) as { rev: number; data_json: string } | undefined;
+
+  let currentData: Record<string, unknown> = {};
+  if (row?.data_json) {
+    try {
+      currentData = JSON.parse(row.data_json);
+    } catch {
+      currentData = {};
+    }
+  }
+
+  for (const [key, value] of Object.entries(delta)) {
+    if (value === null) {
+      delete currentData[key];
+    } else if (
+      typeof value === 'object' &&
+      value !== null &&
+      !Array.isArray(value)
+    ) {
+      const existing =
+        typeof currentData[key] === 'object' &&
+        currentData[key] !== null &&
+        !Array.isArray(currentData[key])
+          ? (currentData[key] as Record<string, unknown>)
+          : {};
+      const targetMap = { ...existing };
+      for (const [subKey, subVal] of Object.entries(value as Record<string, unknown>)) {
+        if (subVal === null) {
+          delete targetMap[subKey];
+        } else {
+          targetMap[subKey] = subVal;
+        }
+      }
+      currentData[key] = targetMap;
+    } else {
+      currentData[key] = value;
+    }
+  }
+
+  const nextRev = (row?.rev ?? 0) + 1;
+
+  database.db
+    .prepare(
+      `INSERT INTO sync_settings (user_id, rev, data_json, updated_at_ms)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET rev = excluded.rev, data_json = excluded.data_json, updated_at_ms = excluded.updated_at_ms`,
+    )
+    .run(auth.user.id, nextRev, JSON.stringify(currentData), now);
+
+  hub.notifySyncChanged(auth.user.id, 'settings');
+  return c.json({ rev: nextRev, updatedAtMs: now, data: currentData });
+});
+
 app.get('/api/connect/sync/history', (c) => {
   const auth = requireAuth(c);
   if (!auth) return c.json({ error: 'Unauthorized' }, 401);
