@@ -152,6 +152,28 @@
     Array<{ code: string; role: string; max_uses: number; uses: number; expires_at_ms: number }>
   >([]);
   let adminNotice = $state('');
+  let adminSearch = $state('');
+  // Radio is detectable from the track itself (same as the Saturn apps): ids
+  // are `radio:<station>`.
+  const isRadioPlayback = $derived(playback.currentTrack?.id?.startsWith('radio:') === true);
+  const filteredAdminUsers = $derived(
+    adminUsers.filter((u) => {
+      const q = adminSearch.trim().toLowerCase();
+      return (
+        !q ||
+        u.username.toLowerCase().includes(q) ||
+        u.displayName.toLowerCase().includes(q) ||
+        u.role.toLowerCase().includes(q)
+      );
+    }),
+  );
+  const adminStats = $derived({
+    users: adminUsers.length,
+    admins: adminUsers.filter((u) => u.role === 'admin').length,
+    suspended: adminUsers.filter((u) => u.disabled).length,
+    devices: adminUsers.reduce((n, u) => n + u.deviceCount, 0),
+    sessions: adminUsers.reduce((n, u) => n + u.sessionCount, 0),
+  });
   let modNotice = $state('');
   let newInviteRole = $state<'member' | 'admin'>('member');
   let newInviteMaxUses = $state(1);
@@ -890,7 +912,7 @@
                       style="width: 100%; display: block;"
                       min={0}
                       max={Math.max(1, playback.currentTrack?.durationMs ?? 100)}
-                      disabled={!playback.currentTrack}
+                      disabled={!playback.currentTrack || isRadioPlayback}
                     >
                       <m3e-slider-thumb
                         value={scrubPosMs ?? interpolatedPosMs}
@@ -918,8 +940,13 @@
                       ></m3e-slider-thumb>
                     </m3e-slider>
                     <div class="time-row">
-                      <span>{formatMs(scrubPosMs ?? interpolatedPosMs)}</span>
-                      <span>{formatMs(playback.currentTrack?.durationMs ?? 0)}</span>
+                      {#if isRadioPlayback}
+                        <span class="live-badge">● LIVE</span>
+                        <span>Radio</span>
+                      {:else}
+                        <span>{formatMs(scrubPosMs ?? interpolatedPosMs)}</span>
+                        <span>{formatMs(playback.currentTrack?.durationMs ?? 0)}</span>
+                      {/if}
                     </div>
                   </div>
 
@@ -927,6 +954,7 @@
                   <div class="transport-row">
                     <m3e-icon-button
                       aria-label="Shuffle"
+                      disabled={isRadioPlayback}
                       variant={playback.shuffle ? 'tonal' : 'standard'}
                       onclick={() =>
                         socket?.sendCommand({ kind: 'set_shuffle', enabled: !playback.shuffle })}
@@ -936,6 +964,7 @@
 
                     <m3e-icon-button
                       aria-label="Previous"
+                      disabled={isRadioPlayback}
                       onclick={() => socket?.sendCommand({ kind: 'previous' })}
                     >
                       <m3e-icon name="skip_previous"></m3e-icon>
@@ -956,6 +985,7 @@
 
                     <m3e-icon-button
                       aria-label="Next"
+                      disabled={isRadioPlayback}
                       onclick={() => socket?.sendCommand({ kind: 'next' })}
                     >
                       <m3e-icon name="skip_next"></m3e-icon>
@@ -963,6 +993,7 @@
 
                     <m3e-icon-button
                       aria-label="Repeat"
+                      disabled={isRadioPlayback}
                       variant={playback.repeatMode !== 'none' ? 'tonal' : 'standard'}
                       onclick={() => {
                         const next =
@@ -1614,14 +1645,33 @@
                 {/if}
               </div>
 
+              <!-- Overview -->
+              <div class="admin-stats">
+                <div class="admin-stat"><strong>{adminStats.users}</strong><span>Users</span></div>
+                <div class="admin-stat"><strong>{adminStats.admins}</strong><span>Admins</span></div>
+                <div class="admin-stat"><strong>{adminStats.suspended}</strong><span>Suspended</span></div>
+                <div class="admin-stat"><strong>{adminStats.devices}</strong><span>Devices</span></div>
+                <div class="admin-stat"><strong>{adminStats.sessions}</strong><span>Sessions</span></div>
+                <div class="admin-stat"><strong>{adminInvites.length}</strong><span>Invites</span></div>
+              </div>
+
               <!-- User Moderation -->
               <section class="section-group">
                 <div class="section-label">
                   <span>Users & Moderation</span>
-                  <span>{adminUsers.length} total</span>
+                  <span>{filteredAdminUsers.length} of {adminUsers.length}</span>
                 </div>
+                <m3e-form-field variant="outlined" style="width: 100%;">
+                  <label slot="label" for="admin-user-search">Search users</label>
+                  <input
+                    id="admin-user-search"
+                    type="search"
+                    bind:value={adminSearch}
+                    placeholder="Name, username or role"
+                  />
+                </m3e-form-field>
                 <div class="card-stack">
-                  {#each adminUsers as u}
+                  {#each filteredAdminUsers as u (u.id)}
                     <m3e-card variant="filled">
                       <div slot="content">
                         <div class="card-row">
