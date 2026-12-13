@@ -146,11 +146,16 @@ export class ConnectHub {
     }
   }
 
-  notifySyncChanged(userId: string, scope: 'settings' | 'history' | 'playlists'): void {
+  notifySyncChanged(
+    userId: string,
+    scope: 'settings' | 'history' | 'playlists',
+    update?: { rev: number; data: Record<string, unknown> },
+  ): void {
     this.broadcast(userId, {
       type: 'sync_changed',
       scope,
       updatedAtMs: Date.now(),
+      ...(update ?? {}),
     });
   }
 

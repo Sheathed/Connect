@@ -59,7 +59,8 @@ const FORBIDDEN_SETTING_KEYS = new Set([
 function stripForbiddenSettings(raw: Record<string, unknown>): Record<string, unknown> {
   const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (!FORBIDDEN_SETTING_KEYS.has(k)) {
+    const sensitiveName = /secret|password|token|apikey/i.test(k);
+    if (!FORBIDDEN_SETTING_KEYS.has(k) && !sensitiveName) {
       clean[k] = v;
     }
   }
@@ -529,10 +530,13 @@ app.get('/api/connect/sync/settings', (c) => {
   if (!row) {
     return c.json({ rev: 0, updatedAtMs: 0, data: {} });
   }
+  const data = stripForbiddenSettings(
+    JSON.parse(row.data_json) as Record<string, unknown>,
+  );
   return c.json({
     rev: row.rev,
     updatedAtMs: row.updated_at_ms,
-    data: JSON.parse(row.data_json),
+    data,
   });
 });
 
@@ -555,7 +559,7 @@ app.put('/api/connect/sync/settings', async (c) => {
     )
     .run(auth.user.id, nextRev, JSON.stringify(clean), now);
 
-  hub.notifySyncChanged(auth.user.id, 'settings');
+  hub.notifySyncChanged(auth.user.id, 'settings', { rev: nextRev, data: clean });
   return c.json({ rev: nextRev, updatedAtMs: now, data: clean });
 });
 
@@ -572,7 +576,7 @@ app.patch('/api/connect/sync/settings', async (c) => {
   let currentData: Record<string, unknown> = {};
   if (row?.data_json) {
     try {
-      currentData = JSON.parse(row.data_json);
+      currentData = stripForbiddenSettings(JSON.parse(row.data_json));
     } catch {
       currentData = {};
     }
@@ -616,7 +620,10 @@ app.patch('/api/connect/sync/settings', async (c) => {
     )
     .run(auth.user.id, nextRev, JSON.stringify(currentData), now);
 
-  hub.notifySyncChanged(auth.user.id, 'settings');
+  hub.notifySyncChanged(auth.user.id, 'settings', {
+    rev: nextRev,
+    data: currentData,
+  });
   return c.json({ rev: nextRev, updatedAtMs: now, data: currentData });
 });
 
