@@ -113,9 +113,15 @@ app.use(
     origin: (origin) => origin || '*',
     credentials: true,
     allowHeaders: ['Content-Type', 'Authorization'],
+    exposeHeaders: ['X-Saturn-Connect'],
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   }),
 );
+
+app.use('/api/*', async (c, next) => {
+  await next();
+  c.header('X-Saturn-Connect', 'saturn-connect');
+});
 
 // ============================================================================
 // Health & NTP-style Server Clock
@@ -131,6 +137,7 @@ app.get('/api/time', (c) => {
 app.get('/api/config', (c) => {
   const cfg = database.getConfig();
   const payload: ServerPublicConfig = {
+    service: 'saturn-connect',
     setupRequired: database.getUserCount() === 0,
     localAuthEnabled: true,
     oidcEnabled: cfg.oidcEnabled && cfg.oidcIssuerUrl.length > 0 && cfg.oidcClientId.length > 0,
@@ -193,10 +200,16 @@ app.post('/api/auth/login', async (c) => {
     .get(username) as DbUserRow | undefined;
 
   if (!row || !row.password_hash || !(await verifyPassword(password, row.password_hash))) {
-    return c.json({ error: 'Invalid username or password' }, 401);
+    return c.json(
+      { error: 'Saturn Connect could not sign in: username or password is incorrect.' },
+      401,
+    );
   }
   if (row.disabled) {
-    return c.json({ error: 'This account has been suspended by an administrator' }, 403);
+    return c.json(
+      { error: 'This Saturn Connect account has been suspended by an administrator.' },
+      403,
+    );
   }
 
   // If a native Saturn client passes deviceName + platform, issue a revocable device token directly

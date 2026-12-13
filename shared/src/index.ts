@@ -80,6 +80,7 @@ export interface QueueSnapshot {
 }
 
 export interface ServerPublicConfig {
+  service: 'saturn-connect';
   setupRequired: boolean;
   localAuthEnabled: boolean;
   oidcEnabled: boolean;
