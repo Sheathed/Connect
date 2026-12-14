@@ -14,6 +14,7 @@ import type {
   AdminUserSummary,
   DevicePlatform,
   HistoryEntry,
+  SearchHistoryEntry,
   ServerPublicConfig,
   SyncPlaylist,
 } from '@saturn-connect/shared';
@@ -708,6 +709,112 @@ app.post('/api/connect/sync/history', async (c) => {
 
   hub.notifySyncChanged(auth.user.id, 'history');
   return c.json({ ok: true, merged: incoming.length });
+});
+
+function stripSensitiveSearchHistoryData(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripSensitiveSearchHistoryData);
+  }
+  if (!value || typeof value !== 'object') return value;
+  const clean: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (/token|secret|password|playbackdetails|credential|authorization|license|cookie/i.test(key)) {
+      continue;
+    }
+    if (/^(lyrics|fallback|contributors|tracks|albums|topTracks|similarArtists|playlists|highlight)$/i.test(key)) {
+      continue;
+    }
+    clean[key] = stripSensitiveSearchHistoryData(child);
+  }
+  return clean;
+}
+
+app.get('/api/connect/sync/search-history', (c) => {
+  const auth = requireAuth(c);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const limit = Math.min(50, Math.max(1, Number(c.req.query('limit') ?? 50)));
+  const rows = database.db
+    .prepare(
+      `SELECT item_type, platform_id, item_id, data_json, updated_at_ms
+       FROM sync_search_history WHERE user_id = ?
+       ORDER BY updated_at_ms DESC LIMIT ?`,
+    )
+    .all(auth.user.id, limit) as Array<{
+      item_type: SearchHistoryEntry['type'];
+      platform_id: string;
+      item_id: string;
+      data_json: string;
+      updated_at_ms: number;
+    }>;
+  const entries: SearchHistoryEntry[] = rows.map((row) => ({
+    type: row.item_type,
+    platformId: row.platform_id,
+    itemId: row.item_id,
+    data: JSON.parse(row.data_json) as Record<string, unknown>,
+    updatedAtMs: row.updated_at_ms,
+  }));
+  return c.json({ entries });
+});
+
+app.post('/api/connect/sync/search-history', async (c) => {
+  const auth = requireAuth(c);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as {
+    entries?: SearchHistoryEntry[];
+  };
+  const incoming = Array.isArray(body.entries) ? body.entries.slice(0, 50) : [];
+  const allowedTypes = new Set(['track', 'album', 'artist', 'playlist', 'radio']);
+  const upsert = database.db.prepare(
+    `INSERT INTO sync_search_history
+     (user_id, item_type, platform_id, item_id, data_json, updated_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id, item_type, platform_id, item_id) DO UPDATE SET
+       data_json = excluded.data_json, updated_at_ms = excluded.updated_at_ms`,
+  );
+  const now = Date.now();
+  let merged = 0;
+  for (let index = 0; index < incoming.length; index++) {
+    const entry = incoming[index];
+    if (
+      !entry ||
+      !allowedTypes.has(entry.type) ||
+      typeof entry.platformId !== 'string' ||
+      !entry.platformId ||
+      entry.platformId.length > 64 ||
+      typeof entry.itemId !== 'string' ||
+      !entry.itemId ||
+      entry.itemId.length > 512 ||
+      !entry.data ||
+      typeof entry.data !== 'object' ||
+      Array.isArray(entry.data)
+    ) {
+      continue;
+    }
+    const data = stripSensitiveSearchHistoryData(entry.data) as Record<string, unknown>;
+    data.id = entry.itemId;
+    data.platformId = entry.platformId;
+    const encoded = JSON.stringify(data);
+    if (encoded.length > 32_000) continue;
+    upsert.run(
+      auth.user.id,
+      entry.type,
+      entry.platformId,
+      entry.itemId,
+      encoded,
+      now + index,
+    );
+    merged++;
+  }
+  database.db
+    .prepare(
+      `DELETE FROM sync_search_history WHERE user_id = ? AND rowid NOT IN (
+        SELECT rowid FROM sync_search_history WHERE user_id = ?
+        ORDER BY updated_at_ms DESC LIMIT 50
+      )`,
+    )
+    .run(auth.user.id, auth.user.id);
+  if (merged > 0) hub.notifySyncChanged(auth.user.id, 'history');
+  return c.json({ ok: true, merged });
 });
 
 app.get('/api/connect/sync/playlists', (c) => {

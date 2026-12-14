@@ -135,6 +135,14 @@ export interface HistoryEntry {
   durationMs?: number;
 }
 
+export interface SearchHistoryEntry {
+  type: 'track' | 'album' | 'artist' | 'playlist' | 'radio';
+  platformId: string;
+  itemId: string;
+  data: Record<string, unknown>;
+  updatedAtMs?: number;
+}
+
 export interface SyncPlaylist {
   id: string;
   title: string;

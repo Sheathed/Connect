@@ -156,6 +156,18 @@ export class ConnectDatabase {
       CREATE INDEX IF NOT EXISTS idx_sync_history_user_time
         ON sync_history (user_id, played_at_ms DESC);
 
+      CREATE TABLE IF NOT EXISTS sync_search_history (
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        item_type TEXT NOT NULL,
+        platform_id TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        updated_at_ms INTEGER NOT NULL,
+        PRIMARY KEY (user_id, item_type, platform_id, item_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_sync_search_history_user_time
+        ON sync_search_history (user_id, updated_at_ms DESC);
+
       CREATE TABLE IF NOT EXISTS sync_playlists (
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         id TEXT NOT NULL,

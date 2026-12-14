@@ -8,6 +8,7 @@ import type {
   PlaybackSnapshot,
   QueueSnapshot,
   RemoteCommand,
+  SearchHistoryEntry,
   ServerPublicConfig,
   ServerWsMessage,
   SyncPlaylist,
@@ -72,6 +73,10 @@ export const api = {
   getSyncSettings: () => apiJson<SyncSettingsPayload>('/api/connect/sync/settings'),
   getSyncHistory: (limit = 100) =>
     apiJson<{ entries: HistoryEntry[] }>(`/api/connect/sync/history?limit=${limit}`),
+  getSyncSearchHistory: (limit = 50) =>
+    apiJson<{ entries: SearchHistoryEntry[] }>(
+      `/api/connect/sync/search-history?limit=${limit}`,
+    ),
   getSyncPlaylists: () => apiJson<{ playlists: SyncPlaylist[] }>('/api/connect/sync/playlists'),
   deleteSyncPlaylist: (id: string) =>
     apiJson<{ ok: boolean }>(`/api/connect/sync/playlists/${encodeURIComponent(id)}`, {
