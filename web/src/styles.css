@@ -248,11 +248,7 @@ m3e-switch:focus-visible {
   color: #f87171;
 }
 
-.user-actions-dropdown {
-  position: relative;
-}
-
-.user-actions-dropdown > summary {
+.user-actions-toggle {
   display: inline-flex;
   width: 40px;
   height: 40px;
@@ -262,19 +258,17 @@ m3e-switch:focus-visible {
   border-radius: 50%;
   color: var(--md-sys-color-on-surface);
   cursor: pointer;
-  list-style: none;
   user-select: none;
+  background: transparent;
+  padding: 0;
 }
 
-.user-actions-dropdown > summary::-webkit-details-marker {
-  display: none;
-}
-
-.user-actions-dropdown > summary:hover {
+.user-actions-toggle:hover,
+.user-actions-toggle[aria-expanded="true"] {
   background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
 }
 
-.user-actions-dropdown > summary m3e-icon {
+.user-actions-toggle m3e-icon {
   font-size: 18px;
 }
 
@@ -284,25 +278,18 @@ m3e-switch:focus-visible {
 }
 
 .user-actions-menu {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 8px);
-  right: 0;
   display: flex;
-  width: max-content;
-  min-width: 220px;
-  max-width: min(280px, calc(100vw - 40px));
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 16px;
-  background: var(--md-sys-color-surface-container-high);
-  box-shadow: 0 8px 28px rgb(0 0 0 / 32%);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 35%, transparent);
 }
 
 .user-actions-menu m3e-button {
-  width: 100%;
+  width: auto;
+  max-width: 100%;
 }
 
 .reset-pw-row {

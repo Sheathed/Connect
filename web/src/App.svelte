@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
+  import { slide } from 'svelte/transition';
   import type {
     AdminConfig,
     AdminUserSummary,
@@ -167,6 +168,7 @@
   let newInviteMaxUses = $state(1);
   let confirmDeleteUserId = $state<string | null>(null);
   let resetPasswordUserId = $state<string | null>(null);
+  let expandedUserActionsId = $state<string | null>(null);
   let resetPasswordInput = $state('');
   let copiedText = $state<string | null>(null);
 
@@ -482,10 +484,8 @@
     }, 3000);
   }
 
-  function closeUserActions(event: Event) {
-    if (event.currentTarget instanceof HTMLElement) {
-      event.currentTarget.closest('details')?.removeAttribute('open');
-    }
+  function closeUserActions() {
+    expandedUserActionsId = null;
   }
 
   async function handleCreateInvite() {
@@ -1942,92 +1942,101 @@
                             {#if u.id === user.id}
                               <span class="pill-badge">You</span>
                             {:else}
-                              <details class="user-actions-dropdown">
-                                <summary aria-label={`Manage @${u.username}`}>
-                                  <m3e-icon name="more_vert"></m3e-icon>
-                                </summary>
-                                <div class="user-actions-menu">
-                                  <m3e-button
-                                    variant="text"
-                                    onclick={(event) => {
-                                      closeUserActions(event);
-                                      void handleToggleUserRole(u);
-                                    }}
-                                  >
-                                    <m3e-icon slot="icon" name={u.role === 'admin' ? 'arrow_downward' : 'admin_panel_settings'}></m3e-icon>
-                                    {u.role === 'admin' ? 'Make Member' : 'Make Admin'}
-                                  </m3e-button>
-
-                                  <m3e-button
-                                    variant="text"
-                                    onclick={(event) => {
-                                      closeUserActions(event);
-                                      void handleToggleUserDisabled(u);
-                                    }}
-                                  >
-                                    <m3e-icon slot="icon" name={u.disabled ? 'how_to_reg' : 'block'}></m3e-icon>
-                                    {u.disabled ? 'Unsuspend' : 'Suspend'}
-                                  </m3e-button>
-
-                                  <m3e-button
-                                    variant="text"
-                                    onclick={(event) => {
-                                      closeUserActions(event);
-                                      void handleRevokeUserSessions(u, true);
-                                    }}
-                                  >
-                                    <m3e-icon slot="icon" name="logout"></m3e-icon>
-                                    Kick & Revoke Devices
-                                  </m3e-button>
-
-                                  {#if u.authSource === 'local'}
-                                    <m3e-button
-                                      variant="text"
-                                      onclick={(event) => {
-                                        closeUserActions(event);
-                                        resetPasswordUserId = resetPasswordUserId === u.id ? null : u.id;
-                                        resetPasswordInput = '';
-                                      }}
-                                    >
-                                      <m3e-icon slot="icon" name="key"></m3e-icon>
-                                      Reset Password
-                                    </m3e-button>
-                                  {/if}
-
-                                  {#if confirmDeleteUserId === u.id}
-                                    <m3e-button
-                                      variant="filled"
-                                      onclick={(event) => {
-                                        closeUserActions(event);
-                                        void handleDeleteUser(u);
-                                      }}
-                                    >
-                                      <m3e-icon slot="icon" name="delete_forever"></m3e-icon>
-                                      Confirm Remove
-                                    </m3e-button>
-                                    <m3e-button
-                                      variant="text"
-                                      onclick={(event) => {
-                                        closeUserActions(event);
-                                        confirmDeleteUserId = null;
-                                      }}
-                                    >
-                                      Cancel
-                                    </m3e-button>
-                                  {:else}
-                                    <m3e-button
-                                      variant="text"
-                                      onclick={() => void handleDeleteUser(u)}
-                                    >
-                                      <m3e-icon slot="icon" name="delete"></m3e-icon>
-                                      Remove
-                                    </m3e-button>
-                                  {/if}
-                                </div>
-                              </details>
+                              <button
+                                type="button"
+                                class="user-actions-toggle"
+                                aria-label={`Manage @${u.username}`}
+                                aria-expanded={expandedUserActionsId === u.id}
+                                onclick={() =>
+                                  expandedUserActionsId =
+                                    expandedUserActionsId === u.id ? null : u.id}
+                              >
+                                <m3e-icon name="more_vert"></m3e-icon>
+                              </button>
                             {/if}
                           </div>
                         </div>
+
+                        {#if expandedUserActionsId === u.id}
+                          <div class="user-actions-menu" transition:slide={{ duration: 180 }}>
+                            <m3e-button
+                              variant="text"
+                              onclick={() => {
+                                closeUserActions();
+                                void handleToggleUserRole(u);
+                              }}
+                            >
+                              <m3e-icon slot="icon" name={u.role === 'admin' ? 'arrow_downward' : 'admin_panel_settings'}></m3e-icon>
+                              {u.role === 'admin' ? 'Make Member' : 'Make Admin'}
+                            </m3e-button>
+
+                            <m3e-button
+                              variant="text"
+                              onclick={() => {
+                                closeUserActions();
+                                void handleToggleUserDisabled(u);
+                              }}
+                            >
+                              <m3e-icon slot="icon" name={u.disabled ? 'how_to_reg' : 'block'}></m3e-icon>
+                              {u.disabled ? 'Unsuspend' : 'Suspend'}
+                            </m3e-button>
+
+                            <m3e-button
+                              variant="text"
+                              onclick={() => {
+                                closeUserActions();
+                                void handleRevokeUserSessions(u, true);
+                              }}
+                            >
+                              <m3e-icon slot="icon" name="logout"></m3e-icon>
+                              Kick & Revoke Devices
+                            </m3e-button>
+
+                            {#if u.authSource === 'local'}
+                              <m3e-button
+                                variant="text"
+                                onclick={() => {
+                                  closeUserActions();
+                                  resetPasswordUserId = resetPasswordUserId === u.id ? null : u.id;
+                                  resetPasswordInput = '';
+                                }}
+                              >
+                                <m3e-icon slot="icon" name="key"></m3e-icon>
+                                Reset Password
+                              </m3e-button>
+                            {/if}
+
+                            {#if confirmDeleteUserId === u.id}
+                              <m3e-button
+                                variant="filled"
+                                onclick={() => {
+                                  closeUserActions();
+                                  void handleDeleteUser(u);
+                                }}
+                              >
+                                <m3e-icon slot="icon" name="delete_forever"></m3e-icon>
+                                Confirm Remove
+                              </m3e-button>
+                              <m3e-button
+                                variant="text"
+                                onclick={() => {
+                                  closeUserActions();
+                                  confirmDeleteUserId = null;
+                                }}
+                              >
+                                Cancel
+                              </m3e-button>
+                            {:else}
+                              <m3e-button
+                                variant="text"
+                                onclick={() => void handleDeleteUser(u)}
+                              >
+                                <m3e-icon slot="icon" name="delete"></m3e-icon>
+                                Remove
+                              </m3e-button>
+                            {/if}
+                          </div>
+                        {/if}
 
                         {#if resetPasswordUserId === u.id}
                           <div class="reset-pw-row">
