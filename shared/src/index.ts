@@ -50,6 +50,13 @@ export interface QueueTrackItem {
   durationMs?: number;
   qualityFormat?: string;
   qualityBitrate?: number;
+  /** Fallback availability value for clients without platform-scoped support. */
+  unavailable?: boolean;
+  /** Platforms on which playback is unavailable; `*` means all platforms. */
+  unavailableOnPlatforms?: string[];
+  unavailableReason?: string;
+  /** Resolve availability, but do not play a Go+ preview stream. */
+  skipPlaybackAttempt?: boolean;
   /** Optional platform-specific opaque metadata for reconstructing MediaItem */
   extras?: Record<string, unknown>;
 }
