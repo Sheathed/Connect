@@ -152,21 +152,9 @@
     Array<{ code: string; role: string; max_uses: number; uses: number; expires_at_ms: number }>
   >([]);
   let adminNotice = $state('');
-  let adminSearch = $state('');
   // Radio is detectable from the track itself (same as the Saturn apps): ids
   // are `radio:<station>`.
   const isRadioPlayback = $derived(playback.currentTrack?.id?.startsWith('radio:') === true);
-  const filteredAdminUsers = $derived(
-    adminUsers.filter((u) => {
-      const q = adminSearch.trim().toLowerCase();
-      return (
-        !q ||
-        u.username.toLowerCase().includes(q) ||
-        u.displayName.toLowerCase().includes(q) ||
-        u.role.toLowerCase().includes(q)
-      );
-    }),
-  );
   const adminStats = $derived({
     users: adminUsers.length,
     admins: adminUsers.filter((u) => u.role === 'admin').length,
@@ -492,6 +480,12 @@
     window.setTimeout(() => {
       if (modNotice === msg) modNotice = '';
     }, 3000);
+  }
+
+  function closeUserActions(event: Event) {
+    if (event.currentTarget instanceof HTMLElement) {
+      event.currentTarget.closest('details')?.removeAttribute('open');
+    }
   }
 
   async function handleCreateInvite() {
@@ -1285,9 +1279,11 @@
                               <span class="live-dot"></span>
                               {dev.online ? 'Online' : 'Offline'}
                             </span>
-                            <m3e-button variant="text" onclick={() => handleRevokeDevice(dev.id)}>
-                              Revoke
-                            </m3e-button>
+                            {#if dev.platform !== 'controller'}
+                              <m3e-button variant="text" onclick={() => handleRevokeDevice(dev.id)}>
+                                Revoke
+                              </m3e-button>
+                            {/if}
                           </div>
                         </div>
                       </m3e-card>
@@ -1655,146 +1651,6 @@
                 <div class="admin-stat"><strong>{adminInvites.length}</strong><span>Invites</span></div>
               </div>
 
-              <!-- User Moderation -->
-              <section class="section-group">
-                <div class="section-label">
-                  <span>Users & Moderation</span>
-                  <span>{filteredAdminUsers.length} of {adminUsers.length}</span>
-                </div>
-                <m3e-form-field variant="outlined" style="width: 100%;">
-                  <label slot="label" for="admin-user-search">Search users</label>
-                  <input
-                    id="admin-user-search"
-                    type="search"
-                    bind:value={adminSearch}
-                    placeholder="Name, username or role"
-                  />
-                </m3e-form-field>
-                <div class="card-stack">
-                  {#each filteredAdminUsers as u (u.id)}
-                    <m3e-card variant="filled">
-                      <div slot="content">
-                        <div class="card-row">
-                          <div class="leading-group">
-                            <div class="icon-tile {u.disabled ? 'offline' : u.role === 'admin' ? 'primary' : 'surface'}">
-                              <m3e-icon name={u.disabled ? 'person_off' : u.role === 'admin' ? 'shield_person' : 'person'}></m3e-icon>
-                            </div>
-                            <div class="text-stack">
-                              <div class="row-title">
-                                {u.displayName} <span class="mono" style="opacity: 0.7; font-weight: 400;">@{u.username}</span>
-                              </div>
-                              <div class="row-sub">
-                                {u.authSource} · {u.deviceCount} device{u.deviceCount === 1 ? '' : 's'} · {u.sessionCount} active session{u.sessionCount === 1 ? '' : 's'}
-                                {#if u.lastSeenAtMs}
-                                  · last seen {new Date(u.lastSeenAtMs).toLocaleDateString()}
-                                {/if}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div class="actions-inline">
-                            {#if u.disabled}
-                              <span class="pill-badge offline">Suspended</span>
-                            {/if}
-                            <span class="pill-badge {u.role === 'admin' ? 'primary' : 'tonal'}">
-                              {u.role}
-                            </span>
-                            {#if u.id === user.id}
-                              <span class="pill-badge">You</span>
-                            {/if}
-                          </div>
-                        </div>
-
-                        {#if u.id !== user.id}
-                          <div class="user-mod-bar">
-                            <m3e-button
-                              variant="tonal"
-                              onclick={() => void handleToggleUserRole(u)}
-                            >
-                              <m3e-icon slot="icon" name={u.role === 'admin' ? 'arrow_downward' : 'admin_panel_settings'}></m3e-icon>
-                              {u.role === 'admin' ? 'Make Member' : 'Make Admin'}
-                            </m3e-button>
-
-                            <m3e-button
-                              variant="outlined"
-                              onclick={() => void handleToggleUserDisabled(u)}
-                            >
-                              <m3e-icon slot="icon" name={u.disabled ? 'how_to_reg' : 'block'}></m3e-icon>
-                              {u.disabled ? 'Unsuspend' : 'Suspend'}
-                            </m3e-button>
-
-                            <m3e-button
-                              variant="text"
-                              onclick={() => void handleRevokeUserSessions(u, true)}
-                            >
-                              <m3e-icon slot="icon" name="logout"></m3e-icon>
-                              Kick & Revoke Devices
-                            </m3e-button>
-
-                            {#if u.authSource === 'local'}
-                              <m3e-button
-                                variant="text"
-                                onclick={() => {
-                                  resetPasswordUserId = resetPasswordUserId === u.id ? null : u.id;
-                                  resetPasswordInput = '';
-                                }}
-                              >
-                                <m3e-icon slot="icon" name="key"></m3e-icon>
-                                Reset Password
-                              </m3e-button>
-                            {/if}
-
-                            {#if confirmDeleteUserId === u.id}
-                              <m3e-button
-                                variant="filled"
-                                onclick={() => void handleDeleteUser(u)}
-                              >
-                                <m3e-icon slot="icon" name="delete_forever"></m3e-icon>
-                                Confirm Remove
-                              </m3e-button>
-                              <m3e-button
-                                variant="text"
-                                onclick={() => (confirmDeleteUserId = null)}
-                              >
-                                Cancel
-                              </m3e-button>
-                            {:else}
-                              <m3e-button
-                                variant="text"
-                                onclick={() => void handleDeleteUser(u)}
-                              >
-                                <m3e-icon slot="icon" name="delete"></m3e-icon>
-                                Remove
-                              </m3e-button>
-                            {/if}
-                          </div>
-
-                          {#if resetPasswordUserId === u.id}
-                            <div class="reset-pw-row">
-                              <m3e-form-field variant="outlined">
-                                <label slot="label" for={`reset-pw-${u.id}`}>New password (min 6 chars)</label>
-                                <input
-                                  id={`reset-pw-${u.id}`}
-                                  type="password"
-                                  bind:value={resetPasswordInput}
-                                  placeholder="Enter new password"
-                                />
-                              </m3e-form-field>
-                              <m3e-button
-                                variant="filled"
-                                onclick={() => void handleResetUserPassword(u)}
-                              >
-                                Save Password
-                              </m3e-button>
-                            </div>
-                          {/if}
-                        {/if}
-                      </div>
-                    </m3e-card>
-                  {/each}
-                </div>
-              </section>
-
               <!-- Family Invites -->
               <section class="section-group">
                 <div class="section-label">
@@ -2047,6 +1903,156 @@
                   </section>
                 </form>
               {/if}
+
+              <!-- User Moderation -->
+              <section class="section-group">
+                <div class="section-label">
+                  <span>Users & Moderation</span>
+                  <span>{adminUsers.length} total</span>
+                </div>
+                <div class="card-stack">
+                  {#each adminUsers as u (u.id)}
+                    <m3e-card variant="filled">
+                      <div slot="content">
+                        <div class="card-row">
+                          <div class="leading-group">
+                            <div class="icon-tile {u.disabled ? 'offline' : u.role === 'admin' ? 'primary' : 'surface'}">
+                              <m3e-icon name={u.disabled ? 'person_off' : u.role === 'admin' ? 'shield_person' : 'person'}></m3e-icon>
+                            </div>
+                            <div class="text-stack">
+                              <div class="row-title">
+                                {u.displayName} <span class="mono" style="opacity: 0.7; font-weight: 400;">@{u.username}</span>
+                              </div>
+                              <div class="row-sub">
+                                {u.authSource} · {u.deviceCount} device{u.deviceCount === 1 ? '' : 's'} · {u.sessionCount} active session{u.sessionCount === 1 ? '' : 's'}
+                                {#if u.lastSeenAtMs}
+                                  · last seen {new Date(u.lastSeenAtMs).toLocaleDateString()}
+                                {/if}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div class="actions-inline user-admin-actions">
+                            {#if u.disabled}
+                              <span class="pill-badge offline">Suspended</span>
+                            {/if}
+                            <span class="pill-badge {u.role === 'admin' ? 'primary' : 'tonal'}">
+                              {u.role}
+                            </span>
+                            {#if u.id === user.id}
+                              <span class="pill-badge">You</span>
+                            {:else}
+                              <details class="user-actions-dropdown">
+                                <summary aria-label={`Manage @${u.username}`}>
+                                  <m3e-icon name="more_vert"></m3e-icon>
+                                </summary>
+                                <div class="user-actions-menu">
+                                  <m3e-button
+                                    variant="text"
+                                    onclick={(event) => {
+                                      closeUserActions(event);
+                                      void handleToggleUserRole(u);
+                                    }}
+                                  >
+                                    <m3e-icon slot="icon" name={u.role === 'admin' ? 'arrow_downward' : 'admin_panel_settings'}></m3e-icon>
+                                    {u.role === 'admin' ? 'Make Member' : 'Make Admin'}
+                                  </m3e-button>
+
+                                  <m3e-button
+                                    variant="text"
+                                    onclick={(event) => {
+                                      closeUserActions(event);
+                                      void handleToggleUserDisabled(u);
+                                    }}
+                                  >
+                                    <m3e-icon slot="icon" name={u.disabled ? 'how_to_reg' : 'block'}></m3e-icon>
+                                    {u.disabled ? 'Unsuspend' : 'Suspend'}
+                                  </m3e-button>
+
+                                  <m3e-button
+                                    variant="text"
+                                    onclick={(event) => {
+                                      closeUserActions(event);
+                                      void handleRevokeUserSessions(u, true);
+                                    }}
+                                  >
+                                    <m3e-icon slot="icon" name="logout"></m3e-icon>
+                                    Kick & Revoke Devices
+                                  </m3e-button>
+
+                                  {#if u.authSource === 'local'}
+                                    <m3e-button
+                                      variant="text"
+                                      onclick={(event) => {
+                                        closeUserActions(event);
+                                        resetPasswordUserId = resetPasswordUserId === u.id ? null : u.id;
+                                        resetPasswordInput = '';
+                                      }}
+                                    >
+                                      <m3e-icon slot="icon" name="key"></m3e-icon>
+                                      Reset Password
+                                    </m3e-button>
+                                  {/if}
+
+                                  {#if confirmDeleteUserId === u.id}
+                                    <m3e-button
+                                      variant="filled"
+                                      onclick={(event) => {
+                                        closeUserActions(event);
+                                        void handleDeleteUser(u);
+                                      }}
+                                    >
+                                      <m3e-icon slot="icon" name="delete_forever"></m3e-icon>
+                                      Confirm Remove
+                                    </m3e-button>
+                                    <m3e-button
+                                      variant="text"
+                                      onclick={(event) => {
+                                        closeUserActions(event);
+                                        confirmDeleteUserId = null;
+                                      }}
+                                    >
+                                      Cancel
+                                    </m3e-button>
+                                  {:else}
+                                    <m3e-button
+                                      variant="text"
+                                      onclick={() => void handleDeleteUser(u)}
+                                    >
+                                      <m3e-icon slot="icon" name="delete"></m3e-icon>
+                                      Remove
+                                    </m3e-button>
+                                  {/if}
+                                </div>
+                              </details>
+                            {/if}
+                          </div>
+                        </div>
+
+                        {#if resetPasswordUserId === u.id}
+                          <div class="reset-pw-row">
+                            <m3e-form-field variant="outlined">
+                              <label slot="label" for={`reset-pw-${u.id}`}>New password (min 6 chars)</label>
+                              <input
+                                id={`reset-pw-${u.id}`}
+                                type="password"
+                                bind:value={resetPasswordInput}
+                                placeholder="Enter new password"
+                              />
+                            </m3e-form-field>
+                            <m3e-button
+                              variant="filled"
+                              onclick={() => void handleResetUserPassword(u)}
+                            >
+                              Save Password
+                            </m3e-button>
+                          </div>
+                        {/if}
+                      </div>
+                    </m3e-card>
+                  {/each}
+                </div>
+              </section>
             {/if}
           </main>
         </div>
