@@ -264,7 +264,8 @@ export class ConnectHub {
         const becomingActive =
           state.playback.activeDeviceId === null ||
           state.playback.activeDeviceId === client.deviceId ||
-          msg.snapshot.playing;
+          msg.snapshot.playing ||
+          msg.snapshot.buffering;
 
         if (!becomingActive) return;
 
@@ -297,7 +298,11 @@ export class ConnectHub {
 
         // Notify everyone when active device changes (claim, handoff, or queue cleared)
         if (prevActive !== state.playback.activeDeviceId) {
-          if (prevActive && prevActive !== client.deviceId && msg.snapshot.playing) {
+          if (
+            prevActive &&
+            prevActive !== client.deviceId &&
+            (msg.snapshot.playing || msg.snapshot.buffering)
+          ) {
             const oldClient = state.clients.get(prevActive);
             if (oldClient) {
               this.send(oldClient.ws, { type: 'transfer_yield', toDeviceId: client.deviceId });
