@@ -47,6 +47,7 @@ export interface QueueTrackItem {
   artist: string;
   album?: string;
   artUrl?: string;
+  artCaption?: string;
   durationMs?: number;
   qualityFormat?: string;
   qualityBitrate?: number;
@@ -132,6 +133,7 @@ export interface HistoryEntry {
   artist: string;
   album?: string;
   artUrl?: string;
+  artCaption?: string;
   durationMs?: number;
 }
 
