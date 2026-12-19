@@ -647,7 +647,7 @@ app.get('/api/connect/sync/history', (c) => {
   const limit = Math.min(1000, Math.max(1, Number(c.req.query('limit') ?? 500)));
   const rows = database.db
     .prepare(
-      `SELECT platform_id, track_id, played_at_ms, title, artist, album, art_url, duration_ms
+      `SELECT platform_id, track_id, played_at_ms, title, artist, album, art_url, art_caption, duration_ms
        FROM sync_history WHERE user_id = ? ORDER BY played_at_ms DESC LIMIT ?`,
     )
     .all(auth.user.id, limit) as Array<{
@@ -658,6 +658,7 @@ app.get('/api/connect/sync/history', (c) => {
     artist: string;
     album: string | null;
     art_url: string | null;
+    art_caption: string | null;
     duration_ms: number | null;
   }>;
   const entries: HistoryEntry[] = rows.map((r) => ({
@@ -668,6 +669,7 @@ app.get('/api/connect/sync/history', (c) => {
     artist: r.artist,
     album: r.album ?? undefined,
     artUrl: r.art_url ?? undefined,
+    artCaption: r.art_caption ?? undefined,
     durationMs: r.duration_ms ?? undefined,
   }));
   return c.json({ entries });
@@ -681,8 +683,8 @@ app.post('/api/connect/sync/history', async (c) => {
 
   const insert = database.db.prepare(
     `INSERT OR IGNORE INTO sync_history
-     (user_id, platform_id, track_id, played_at_ms, title, artist, album, art_url, duration_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     (user_id, platform_id, track_id, played_at_ms, title, artist, album, art_url, art_caption, duration_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const e of incoming) {
     if (!e.platformId || !e.trackId || !e.playedAtMs) continue;
@@ -695,6 +697,7 @@ app.post('/api/connect/sync/history', async (c) => {
       e.artist ?? '',
       e.album ?? null,
       e.artUrl ?? null,
+      e.artCaption ?? null,
       e.durationMs ?? null,
     );
   }

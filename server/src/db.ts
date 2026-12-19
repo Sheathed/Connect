@@ -150,6 +150,7 @@ export class ConnectDatabase {
         artist TEXT NOT NULL,
         album TEXT,
         art_url TEXT,
+        art_caption TEXT,
         duration_ms INTEGER,
         PRIMARY KEY (user_id, platform_id, track_id, played_at_ms)
       );
@@ -193,6 +194,14 @@ export class ConnectDatabase {
     const cols = this.db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === 'disabled')) {
       this.db.exec('ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;');
+    }
+
+    // Add art_caption column for existing databases created before artwork credit sync
+    const historyCols = this.db
+      .prepare('PRAGMA table_info(sync_history)')
+      .all() as Array<{ name: string }>;
+    if (!historyCols.some((c) => c.name === 'art_caption')) {
+      this.db.exec('ALTER TABLE sync_history ADD COLUMN art_caption TEXT;');
     }
   }
 
