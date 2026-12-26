@@ -81,6 +81,7 @@ export interface CreateClubOptions {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  maxMembers?: number;
   hostDisplayName: string;
   hostAvatarUrl?: string | null;
   hostUser: ConnectUser;
@@ -101,6 +102,10 @@ export class ClubHub {
           .filter((p) => p.length > 0),
       ),
     );
+    const clampedMax = Math.max(
+      2,
+      Math.min(MAX_CLUB_MEMBERS, Math.round(opts.maxMembers ?? 8)),
+    );
     const club: ActiveClub = {
       code,
       name: opts.name.trim().slice(0, 64) || `${opts.hostDisplayName}'s Club`,
@@ -108,7 +113,7 @@ export class ClubHub {
       allowedPlatforms: cleanPlatforms.length > 0 ? cleanPlatforms : ['youtube_music'],
       allowGuests: opts.allowGuests,
       allowSongRequests: opts.allowSongRequests,
-      maxMembers: MAX_CLUB_MEMBERS,
+      maxMembers: clampedMax,
       clients: new Map(),
       playback: defaultClubPlayback(),
       queue: defaultClubQueue(),
@@ -618,6 +623,12 @@ export class ClubHub {
         }
         if (typeof msg.allowSongRequests === 'boolean') {
           club.allowSongRequests = msg.allowSongRequests;
+        }
+        if (typeof msg.maxMembers === 'number' && Number.isFinite(msg.maxMembers)) {
+          club.maxMembers = Math.max(
+            Math.max(2, club.clients.size),
+            Math.min(MAX_CLUB_MEMBERS, Math.round(msg.maxMembers)),
+          );
         }
         this.broadcast(club, {
           type: 'club_state',

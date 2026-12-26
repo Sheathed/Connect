@@ -307,6 +307,7 @@ export type ClubClientWsMessage =
       name?: string;
       allowGuests?: boolean;
       allowSongRequests?: boolean;
+      maxMembers?: number;
     }
   | { type: 'club_close' };
 
