@@ -1395,6 +1395,7 @@ server.on('upgrade', (req, socket, head) => {
       clubHub.handleConnection(ws, {
         code,
         user: auth?.user ?? null,
+        deviceId: auth?.device?.id ?? null,
         displayName,
         avatarUrl,
       });

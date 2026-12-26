@@ -23,6 +23,7 @@ interface ClubClientConn {
 interface ActiveClub {
   code: string;
   name: string;
+  hostUserId: string;
   hostMemberId: string;
   allowedPlatforms: string[];
   allowGuests: boolean;
@@ -109,7 +110,8 @@ export class ClubHub {
     const club: ActiveClub = {
       code,
       name: opts.name.trim().slice(0, 64) || `${opts.hostDisplayName}'s Club`,
-      hostMemberId: `u_${opts.hostUser.id}`,
+      hostUserId: opts.hostUser.id,
+      hostMemberId: '',
       allowedPlatforms: cleanPlatforms.length > 0 ? cleanPlatforms : ['youtube_music'],
       allowGuests: opts.allowGuests,
       allowSongRequests: opts.allowSongRequests,
@@ -241,6 +243,7 @@ export class ClubHub {
     params: {
       code: string;
       user: ConnectUser | null;
+      deviceId?: string | null;
       displayName: string;
       avatarUrl?: string | null;
     },
@@ -268,14 +271,25 @@ export class ClubHub {
       return;
     }
 
-    const memberId = params.user ? `u_${params.user.id}` : `g_${crypto.randomUUID().slice(0, 8)}`;
-    const isHost = memberId === club.hostMemberId || club.clients.size === 0;
+    // Use a per-device / per-session memberId so joining from a second device
+    // on the same Saturn Connect account never kicks the host's first device.
+    const memberId = params.deviceId
+      ? `d_${params.deviceId}`
+      : params.user
+        ? `u_${params.user.id}_${crypto.randomUUID().slice(0, 6)}`
+        : `g_${crypto.randomUUID().slice(0, 8)}`;
+
+    const existing = club.clients.get(memberId);
+    const hasActiveHost =
+      club.hostMemberId.length > 0 && club.clients.has(club.hostMemberId);
+    const isHost =
+      memberId === club.hostMemberId ||
+      (!hasActiveHost &&
+        (club.clients.size === 0 || params.user?.id === club.hostUserId));
     if (isHost) {
       club.hostMemberId = memberId;
     }
 
-    // Replace existing socket if the same user reconnects
-    const existing = club.clients.get(memberId);
     const preservedRole: ClubRole = isHost
       ? 'host'
       : existing?.member.role === 'dj'
@@ -283,7 +297,7 @@ export class ClubHub {
         : 'guest';
     if (existing && existing.ws !== ws) {
       try {
-        existing.ws.close(4000, 'Reconnected from another session');
+        existing.ws.close(4000, 'Reconnected from same device');
       } catch {}
     }
 
