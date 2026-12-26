@@ -28,6 +28,7 @@ interface ActiveClub {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  sharedPlayback: boolean;
   isPublic: boolean;
   password: string | null;
   includePasswordInDiscordInvite: boolean;
@@ -85,6 +86,7 @@ export interface CreateClubOptions {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  sharedPlayback?: boolean;
   isPublic?: boolean;
   password?: string | null;
   includePasswordInDiscordInvite?: boolean;
@@ -123,6 +125,7 @@ export class ClubHub {
       allowedPlatforms: cleanPlatforms.length > 0 ? cleanPlatforms : ['youtube_music'],
       allowGuests: opts.allowGuests,
       allowSongRequests: opts.allowSongRequests,
+      sharedPlayback: opts.sharedPlayback === true,
       isPublic: opts.isPublic !== false,
       password: cleanPassword,
       includePasswordInDiscordInvite: opts.includePasswordInDiscordInvite === true,
@@ -172,6 +175,7 @@ export class ClubHub {
       allowedPlatforms: [...club.allowedPlatforms],
       allowGuests: club.allowGuests,
       allowSongRequests: club.allowSongRequests,
+      sharedPlayback: club.sharedPlayback,
       isPublic: club.isPublic,
       hasPassword: club.password !== null,
       memberCount: club.clients.size,
@@ -196,6 +200,7 @@ export class ClubHub {
       allowedPlatforms: [...club.allowedPlatforms],
       allowGuests: club.allowGuests,
       allowSongRequests: club.allowSongRequests,
+      sharedPlayback: club.sharedPlayback,
       isPublic: club.isPublic,
       hasPassword: club.password !== null,
       includePasswordInDiscordInvite: club.includePasswordInDiscordInvite,
@@ -262,6 +267,10 @@ export class ClubHub {
   private isDjOrHost(club: ActiveClub, memberId: string): boolean {
     const m = club.clients.get(memberId)?.member;
     return m?.role === 'host' || m?.role === 'dj';
+  }
+
+  private canControlPlayback(club: ActiveClub, memberId: string): boolean {
+    return club.sharedPlayback || this.isDjOrHost(club, memberId);
   }
 
   private isTrackAllowed(club: ActiveClub, track: QueueTrackItem): boolean {
@@ -447,7 +456,7 @@ export class ClubHub {
       }
 
       case 'club_playback_update': {
-        if (!this.isDjOrHost(club, memberId)) {
+        if (!this.canControlPlayback(club, memberId)) {
           this.send(sender.ws, {
             type: 'club_error',
             message: 'Only the host or a DJ can control club playback.',
@@ -483,7 +492,7 @@ export class ClubHub {
       }
 
       case 'club_queue_update': {
-        if (!this.isDjOrHost(club, memberId)) {
+        if (!this.canControlPlayback(club, memberId)) {
           this.send(sender.ws, {
             type: 'club_error',
             message: 'Only the host or a DJ can modify the club queue.',
@@ -590,7 +599,7 @@ export class ClubHub {
       }
 
       case 'club_request_resolve': {
-        if (!this.isDjOrHost(club, memberId)) {
+        if (!this.canControlPlayback(club, memberId)) {
           this.send(sender.ws, {
             type: 'club_error',
             message: 'Only the host or a DJ can manage song requests.',
@@ -716,6 +725,9 @@ export class ClubHub {
         }
         if (typeof msg.allowSongRequests === 'boolean') {
           club.allowSongRequests = msg.allowSongRequests;
+        }
+        if (typeof msg.sharedPlayback === 'boolean') {
+          club.sharedPlayback = msg.sharedPlayback;
         }
         if (typeof msg.isPublic === 'boolean') {
           club.isPublic = msg.isPublic;

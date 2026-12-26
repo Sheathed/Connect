@@ -266,6 +266,7 @@ export interface ClubSummary {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  sharedPlayback: boolean;
   isPublic: boolean;
   hasPassword: boolean;
   memberCount: number;
@@ -281,6 +282,7 @@ export interface ClubState {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  sharedPlayback: boolean;
   isPublic: boolean;
   hasPassword: boolean;
   includePasswordInDiscordInvite: boolean;
@@ -313,6 +315,7 @@ export type ClubClientWsMessage =
       name?: string;
       allowGuests?: boolean;
       allowSongRequests?: boolean;
+      sharedPlayback?: boolean;
       isPublic?: boolean;
       password?: string | null;
       includePasswordInDiscordInvite?: boolean;

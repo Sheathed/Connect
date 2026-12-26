@@ -1231,6 +1231,7 @@ app.post('/api/clubs', async (c) => {
     allowedPlatforms?: string[];
     allowGuests?: boolean;
     allowSongRequests?: boolean;
+    sharedPlayback?: boolean;
     isPublic?: boolean;
     password?: string | null;
     includePasswordInDiscordInvite?: boolean;
@@ -1251,6 +1252,7 @@ app.post('/api/clubs', async (c) => {
     allowedPlatforms,
     allowGuests: body.allowGuests !== false,
     allowSongRequests: body.allowSongRequests !== false,
+    sharedPlayback: body.sharedPlayback === true,
     isPublic: body.isPublic !== false,
     password: body.password ?? null,
     includePasswordInDiscordInvite: body.includePasswordInDiscordInvite === true,
