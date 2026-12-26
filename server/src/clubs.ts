@@ -539,15 +539,22 @@ export class ClubHub {
 
         if (msg.action === 'approve_append' || msg.action === 'approve_next') {
           const items = [...club.queue.items];
+          let activeIdx = club.queue.currentIndex;
+          const activeTrackId = club.playback.currentTrack?.id;
+          if (activeTrackId) {
+            const foundIdx = items.findIndex((t) => t.id === activeTrackId);
+            if (foundIdx !== -1) activeIdx = foundIdx;
+          }
           if (msg.action === 'approve_next' && items.length > 0) {
-            const insertAt = Math.min(club.queue.currentIndex + 1, items.length);
+            const safeActive = Math.max(0, Math.min(activeIdx, items.length - 1));
+            const insertAt = Math.min(safeActive + 1, items.length);
             items.splice(insertAt, 0, removed.track);
           } else {
             items.push(removed.track);
           }
           club.queue = {
             queueRev: club.queue.queueRev + 1,
-            currentIndex: club.queue.currentIndex,
+            currentIndex: items.length > 0 ? Math.max(0, Math.min(activeIdx, items.length - 1)) : 0,
             items,
           };
           this.broadcast(club, {
