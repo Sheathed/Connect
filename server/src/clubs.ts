@@ -442,7 +442,7 @@ export class ClubHub {
           club.hostMemberId = nextHost.member.id;
           this.pushSystemMessage(
             club,
-            `${member.displayName} left — ${nextHost.member.displayName} is now the host`,
+            `${member.displayName} left. ${nextHost.member.displayName} is now the host`,
           );
         }
       } else {
