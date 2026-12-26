@@ -282,6 +282,25 @@ export class ClubHub {
     this.broadcast(club, { type: 'club_chat_message', message: msg });
   }
 
+  private uniqueDisplayName(
+    club: ActiveClub,
+    desired: string,
+    excludeMemberId?: string,
+  ): string {
+    const base = desired.trim().slice(0, 36) || 'Guest';
+    const taken = new Set<string>();
+    for (const [id, conn] of club.clients) {
+      if (excludeMemberId && id === excludeMemberId) continue;
+      taken.add(conn.member.displayName.trim().toLowerCase());
+    }
+    if (!taken.has(base.toLowerCase())) return base;
+    let suffix = 2;
+    while (taken.has(`${base} ${suffix}`.toLowerCase())) {
+      suffix++;
+    }
+    return `${base} ${suffix}`.slice(0, 40);
+  }
+
   private isDjOrHost(club: ActiveClub, memberId: string): boolean {
     const m = club.clients.get(memberId)?.member;
     return m?.role === 'host' || m?.role === 'dj';
@@ -372,10 +391,11 @@ export class ClubHub {
       } catch {}
     }
 
+    const rawName = (params.displayName.trim() || params.user?.displayName || 'Guest').slice(0, 40);
     const member: ClubMember = {
       id: memberId,
       userId: params.user?.id ?? null,
-      displayName: (params.displayName.trim() || params.user?.displayName || 'Guest').slice(0, 40),
+      displayName: this.uniqueDisplayName(club, rawName, memberId),
       avatarUrl: params.avatarUrl?.trim() || null,
       role: preservedRole,
       isGuestAccount: params.user === null,
@@ -714,7 +734,11 @@ export class ClubHub {
 
       case 'club_update_profile': {
         if (msg.displayName && msg.displayName.trim()) {
-          sender.member.displayName = msg.displayName.trim().slice(0, 40);
+          sender.member.displayName = this.uniqueDisplayName(
+            club,
+            msg.displayName.trim(),
+            memberId,
+          );
         }
         if (msg.avatarUrl !== undefined) {
           sender.member.avatarUrl = msg.avatarUrl?.trim() || null;
