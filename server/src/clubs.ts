@@ -553,7 +553,7 @@ export class ClubHub {
           this.broadcast(club, {
             type: 'club_queue_state',
             queue: club.queue,
-            fromMemberId: memberId,
+            fromMemberId: 'system',
             serverNowMs: Date.now(),
           });
           this.pushSystemMessage(
