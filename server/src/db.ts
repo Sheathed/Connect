@@ -47,6 +47,7 @@ export const DEFAULT_CONFIG: InternalServerConfig = {
   trustedHeaderGroups: 'x-authentik-groups',
   trustedHeaderAdminGroup: 'saturn-admins',
   pauseGraceWindowSec: 120,
+  clubsEnabled: true,
 };
 
 export function toConnectUser(row: DbUserRow): ConnectUser {
@@ -320,6 +321,9 @@ export class ConnectDatabase {
           ) || DEFAULT_CONFIG.pauseGraceWindowSec,
         ),
       ),
+      clubsEnabled:
+        envOrDb('CONNECT_CLUBS_ENABLED', 'clubsEnabled', String(DEFAULT_CONFIG.clubsEnabled)) ===
+        'true',
     };
   }
 
@@ -342,6 +346,7 @@ export class ConnectDatabase {
       'trustedHeaderGroups',
       'trustedHeaderAdminGroup',
       'pauseGraceWindowSec',
+      'clubsEnabled',
     ];
     for (const k of allowedKeys) {
       if (patch[k] !== undefined) {

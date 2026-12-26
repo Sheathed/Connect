@@ -33,6 +33,7 @@ import {
   verifyPassword,
 } from './auth.js';
 import { ConnectDatabase, type DbUserRow, toConnectUser } from './db.js';
+import { ClubHub } from './clubs.js';
 import { ConnectHub } from './hub.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -43,6 +44,7 @@ const WEB_DIST_DIR = process.env.CONNECT_WEB_DIR ?? path.resolve(__dirname, '../
 
 const database = new ConnectDatabase(DATA_DIR);
 const hub = new ConnectHub(database);
+const clubHub = new ClubHub();
 
 // Keys that MUST NEVER be stored or synced in user settings (defense-in-depth).
 const FORBIDDEN_SETTING_KEYS = new Set([
@@ -145,6 +147,7 @@ app.get('/api/config', (c) => {
     oidcDisplayName: cfg.oidcDisplayName || 'Authentik',
     trustedHeaderEnabled: cfg.trustedHeaderEnabled,
     pauseGraceWindowSec: cfg.pauseGraceWindowSec,
+    clubsEnabled: cfg.clubsEnabled,
   };
   return c.json(payload);
 });
@@ -1195,6 +1198,127 @@ app.post('/api/admin/invites', async (c) => {
 });
 
 // ============================================================================
+// Listen Together / Clubs REST API & Invite Landing Page
+// ============================================================================
+
+app.get('/api/clubs', (c) => {
+  if (!database.getConfig().clubsEnabled) {
+    return c.json({ error: 'Clubs are disabled on this server' }, 403);
+  }
+  return c.json({ clubs: clubHub.listPublicClubs() });
+});
+
+app.get('/api/clubs/:code', (c) => {
+  if (!database.getConfig().clubsEnabled) {
+    return c.json({ error: 'Clubs are disabled on this server' }, 403);
+  }
+  const summary = clubHub.getClubSummary(c.req.param('code'));
+  if (!summary) {
+    return c.json({ error: 'Club not found or has ended' }, 404);
+  }
+  return c.json({ club: summary });
+});
+
+app.post('/api/clubs', async (c) => {
+  if (!database.getConfig().clubsEnabled) {
+    return c.json({ error: 'Clubs are disabled on this server' }, 403);
+  }
+  const auth = requireAuth(c);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+
+  const body = (await c.req.json().catch(() => ({}))) as {
+    name?: string;
+    allowedPlatforms?: string[];
+    allowGuests?: boolean;
+    allowSongRequests?: boolean;
+    displayName?: string;
+    avatarUrl?: string | null;
+  };
+
+  const allowedPlatforms = Array.isArray(body.allowedPlatforms)
+    ? body.allowedPlatforms.map(String).filter((s) => s.trim().length > 0)
+    : [];
+  if (allowedPlatforms.length === 0) {
+    return c.json({ error: 'Select at least one allowed platform' }, 400);
+  }
+
+  const created = clubHub.createClub({
+    name: body.name ?? '',
+    allowedPlatforms,
+    allowGuests: body.allowGuests !== false,
+    allowSongRequests: body.allowSongRequests !== false,
+    hostDisplayName: body.displayName?.trim() || auth.user.displayName,
+    hostAvatarUrl: body.avatarUrl ?? null,
+    hostUser: auth.user,
+  });
+
+  const origin = getPublicOrigin(c);
+  const inviteUrl = `${origin}/club/${created.code}`;
+  const deepLink = `saturn://club/${created.code}?server=${encodeURIComponent(origin)}`;
+
+  return c.json(
+    {
+      code: created.code,
+      club: created.summary,
+      inviteUrl,
+      deepLink,
+    },
+    201,
+  );
+});
+
+function escapeHtml(s: string): string {
+  return s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+app.get('/club/:code', (c) => {
+  const code = c.req.param('code').trim().toUpperCase();
+  const origin = getPublicOrigin(c);
+  const deepLink = `saturn://club/${encodeURIComponent(code)}?server=${encodeURIComponent(origin)}`;
+  const summary = database.getConfig().clubsEnabled ? clubHub.getClubSummary(code) : null;
+  const title = summary ? `${summary.name} — Saturn Listen Together` : 'Saturn Listen Together';
+  const desc = summary
+    ? `Join ${summary.hostName} (${summary.memberCount} listening) • Platforms: ${summary.allowedPlatforms.join(', ')}`
+    : 'This Listen Together club has ended or could not be found.';
+
+  return c.html(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(title)}</title>
+  <meta property="og:title" content="${escapeHtml(title)}" />
+  <meta property="og:description" content="${escapeHtml(desc)}" />
+  <meta name="theme-color" content="#d0bcff" />
+  <style>
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+      background:#141218; color:#e6e0e9; font-family:system-ui,-apple-system,sans-serif; padding:24px; }
+    .card { max-width:420px; width:100%; background:#211f26; border-radius:24px; padding:28px;
+      text-align:center; box-shadow:0 8px 32px rgba(0,0,0,.45); }
+    h1 { margin:0 0 8px; font-size:22px; }
+    p { margin:0 0 20px; color:#cac4d0; font-size:14px; line-height:1.5; }
+    .code { display:inline-block; font-family:monospace; font-size:20px; letter-spacing:3px;
+      background:#2b2930; padding:8px 16px; border-radius:12px; margin-bottom:20px; }
+    a.btn { display:inline-block; background:#d0bcff; color:#381e72; text-decoration:none;
+      font-weight:700; padding:12px 24px; border-radius:999px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>${escapeHtml(summary ? summary.name : 'Club Not Found')}</h1>
+    <p>${escapeHtml(desc)}</p>
+    ${summary ? `<div class="code">${escapeHtml(code)}</div><br/><a class="btn" href="${escapeHtml(deepLink)}">Open in Saturn</a>` : ''}
+  </div>
+</body>
+</html>`);
+});
+
+// ============================================================================
 // Built-in Svelte 5 + @m3e/web Dashboard Static Assets (Production)
 // ============================================================================
 
@@ -1229,10 +1353,6 @@ const wss = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
-  if (url.pathname !== '/api/connect/ws') {
-    socket.destroy();
-    return;
-  }
 
   // Authenticate via ?token=..., Authorization: Bearer ..., or session cookie
   let token = url.searchParams.get('token')?.trim() ?? '';
@@ -1250,6 +1370,39 @@ server.on('upgrade', (req, socket, head) => {
         break;
       }
     }
+  }
+
+  if (url.pathname === '/api/clubs/ws') {
+    if (!database.getConfig().clubsEnabled) {
+      socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    const code = url.searchParams.get('code')?.trim() ?? '';
+    if (!code) {
+      socket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    const auth = token ? resolveAuthFromToken(database, token) : null;
+    const displayName =
+      url.searchParams.get('displayName')?.trim() || auth?.user.displayName || 'Guest';
+    const avatarUrl = url.searchParams.get('avatarUrl')?.trim() || null;
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      clubHub.handleConnection(ws, {
+        code,
+        user: auth?.user ?? null,
+        displayName,
+        avatarUrl,
+      });
+    });
+    return;
+  }
+
+  if (url.pathname !== '/api/connect/ws') {
+    socket.destroy();
+    return;
   }
 
   const auth = token ? resolveAuthFromToken(database, token) : null;

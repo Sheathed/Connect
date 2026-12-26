@@ -95,6 +95,7 @@ export interface ServerPublicConfig {
   oidcDisplayName: string;
   trustedHeaderEnabled: boolean;
   pauseGraceWindowSec: number;
+  clubsEnabled: boolean;
 }
 
 export interface AdminConfig {
@@ -112,6 +113,7 @@ export interface AdminConfig {
   trustedHeaderGroups: string;
   trustedHeaderAdminGroup: string;
   pauseGraceWindowSec: number;
+  clubsEnabled: boolean;
 }
 
 // ============================================================================
@@ -220,3 +222,112 @@ export type ServerWsMessage =
     }
   | { type: 'transfer_yield'; toDeviceId: string }
   | { type: 'sync_changed'; scope: 'settings' | 'history' | 'playlists'; updatedAtMs: number };
+
+// ============================================================================
+// Listen Together / Clubs Protocol (/api/clubs/* & /api/clubs/ws)
+// ============================================================================
+
+export type ClubRole = 'host' | 'dj' | 'guest';
+
+export interface ClubMember {
+  id: string;
+  userId?: string | null;
+  displayName: string;
+  avatarUrl?: string | null;
+  role: ClubRole;
+  isGuestAccount: boolean;
+  joinedAtMs: number;
+}
+
+export interface ClubChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatarUrl?: string | null;
+  senderRole: ClubRole;
+  text: string;
+  system?: boolean;
+  timestampMs: number;
+}
+
+export interface ClubSongRequest {
+  id: string;
+  track: QueueTrackItem;
+  requestedById: string;
+  requestedByName: string;
+  requestedByAvatarUrl?: string | null;
+  createdAtMs: number;
+}
+
+export interface ClubSummary {
+  code: string;
+  name: string;
+  hostName: string;
+  allowedPlatforms: string[];
+  allowGuests: boolean;
+  allowSongRequests: boolean;
+  memberCount: number;
+  maxMembers: number;
+  currentTrack: QueueTrackItem | null;
+  playing: boolean;
+}
+
+export interface ClubState {
+  code: string;
+  name: string;
+  hostMemberId: string;
+  allowedPlatforms: string[];
+  allowGuests: boolean;
+  allowSongRequests: boolean;
+  maxMembers: number;
+  members: ClubMember[];
+  playback: PlaybackSnapshot;
+  queue: QueueSnapshot;
+  requests: ClubSongRequest[];
+  chat: ClubChatMessage[];
+  createdAtMs: number;
+}
+
+export type ClubClientWsMessage =
+  | { type: 'clock_sync'; clientSendMs: number }
+  | { type: 'club_playback_update'; snapshot: Omit<PlaybackSnapshot, 'activeDeviceId'> }
+  | { type: 'club_queue_update'; queue: QueueSnapshot }
+  | { type: 'club_chat_send'; text: string }
+  | { type: 'club_request_song'; track: QueueTrackItem }
+  | {
+      type: 'club_request_resolve';
+      requestId: string;
+      action: 'approve_append' | 'approve_next' | 'reject';
+    }
+  | { type: 'club_set_role'; targetMemberId: string; role: 'dj' | 'guest' }
+  | { type: 'club_kick'; targetMemberId: string }
+  | { type: 'club_update_profile'; displayName?: string; avatarUrl?: string | null }
+  | {
+      type: 'club_update_settings';
+      name?: string;
+      allowGuests?: boolean;
+      allowSongRequests?: boolean;
+    }
+  | { type: 'club_close' };
+
+export type ClubServerWsMessage =
+  | {
+      type: 'clock_sync_ack';
+      clientSendMs: number;
+      serverRecvMs: number;
+      serverSendMs: number;
+    }
+  | {
+      type: 'club_hello';
+      serverNowMs: number;
+      selfMemberId: string;
+      club: ClubState;
+    }
+  | { type: 'club_state'; club: ClubState; serverNowMs: number }
+  | { type: 'club_playback_state'; playback: PlaybackSnapshot; fromMemberId: string; serverNowMs: number }
+  | { type: 'club_queue_state'; queue: QueueSnapshot; fromMemberId: string; serverNowMs: number }
+  | { type: 'club_chat_message'; message: ClubChatMessage }
+  | { type: 'club_requests_update'; requests: ClubSongRequest[] }
+  | { type: 'club_members_update'; members: ClubMember[]; hostMemberId: string }
+  | { type: 'club_closed'; reason: string }
+  | { type: 'club_error'; message: string };
