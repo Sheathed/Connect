@@ -1248,7 +1248,7 @@ app.post('/api/clubs', async (c) => {
     allowedPlatforms,
     allowGuests: body.allowGuests !== false,
     allowSongRequests: body.allowSongRequests !== false,
-    maxMembers: typeof body.maxMembers === 'number' ? body.maxMembers : 8,
+    maxMembers: typeof body.maxMembers === 'number' ? body.maxMembers : 0,
     hostDisplayName: body.displayName?.trim() || auth.user.displayName,
     hostAvatarUrl: body.avatarUrl ?? null,
     hostUser: auth.user,

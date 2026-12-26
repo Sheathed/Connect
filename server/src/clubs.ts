@@ -38,7 +38,7 @@ interface ActiveClub {
 
 const MAX_CHAT_HISTORY = 120;
 const MAX_SONG_REQUESTS = 50;
-const MAX_CLUB_MEMBERS = 32;
+const MAX_CLUB_MEMBERS_CAP = 500; // sanity cap; 0 = unlimited
 
 function defaultClubPlayback(): PlaybackSnapshot {
   return {
@@ -102,10 +102,10 @@ export class ClubHub {
           .filter((p) => p.length > 0),
       ),
     );
-    const clampedMax = Math.max(
-      2,
-      Math.min(MAX_CLUB_MEMBERS, Math.round(opts.maxMembers ?? 8)),
-    );
+    // 0 means unlimited members
+    const rawMax = opts.maxMembers ?? 0;
+    const clampedMax =
+      rawMax <= 0 ? 0 : Math.max(2, Math.min(MAX_CLUB_MEMBERS_CAP, Math.round(rawMax)));
     const club: ActiveClub = {
       code,
       name: opts.name.trim().slice(0, 64) || `${opts.hostDisplayName}'s Club`,
@@ -262,7 +262,7 @@ export class ClubHub {
       return;
     }
 
-    if (club.clients.size >= club.maxMembers) {
+    if (club.maxMembers > 0 && club.clients.size >= club.maxMembers) {
       this.send(ws, { type: 'club_error', message: 'This club is full.' });
       ws.close(4403, 'Club full');
       return;
@@ -625,10 +625,13 @@ export class ClubHub {
           club.allowSongRequests = msg.allowSongRequests;
         }
         if (typeof msg.maxMembers === 'number' && Number.isFinite(msg.maxMembers)) {
-          club.maxMembers = Math.max(
-            Math.max(2, club.clients.size),
-            Math.min(MAX_CLUB_MEMBERS, Math.round(msg.maxMembers)),
-          );
+          club.maxMembers =
+            msg.maxMembers <= 0
+              ? 0
+              : Math.max(
+                  Math.max(2, club.clients.size),
+                  Math.min(MAX_CLUB_MEMBERS_CAP, Math.round(msg.maxMembers)),
+                );
         }
         this.broadcast(club, {
           type: 'club_state',
