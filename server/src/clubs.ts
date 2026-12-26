@@ -28,6 +28,9 @@ interface ActiveClub {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  isPublic: boolean;
+  password: string | null;
+  includePasswordInDiscordInvite: boolean;
   maxMembers: number;
   clients: Map<string, ClubClientConn>; // memberId -> conn
   playback: PlaybackSnapshot;
@@ -82,6 +85,9 @@ export interface CreateClubOptions {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  isPublic?: boolean;
+  password?: string | null;
+  includePasswordInDiscordInvite?: boolean;
   maxMembers?: number;
   hostDisplayName: string;
   hostAvatarUrl?: string | null;
@@ -107,6 +113,8 @@ export class ClubHub {
     const rawMax = opts.maxMembers ?? 0;
     const clampedMax =
       rawMax <= 0 ? 0 : Math.max(2, Math.min(MAX_CLUB_MEMBERS_CAP, Math.round(rawMax)));
+    const rawPassword = opts.password?.trim() ?? '';
+    const cleanPassword = rawPassword.length > 0 ? rawPassword.slice(0, 64) : null;
     const club: ActiveClub = {
       code,
       name: opts.name.trim().slice(0, 64) || `${opts.hostDisplayName}'s Club`,
@@ -115,6 +123,9 @@ export class ClubHub {
       allowedPlatforms: cleanPlatforms.length > 0 ? cleanPlatforms : ['youtube_music'],
       allowGuests: opts.allowGuests,
       allowSongRequests: opts.allowSongRequests,
+      isPublic: opts.isPublic !== false,
+      password: cleanPassword,
+      includePasswordInDiscordInvite: opts.includePasswordInDiscordInvite === true,
       maxMembers: clampedMax,
       clients: new Map(),
       playback: defaultClubPlayback(),
@@ -145,7 +156,7 @@ export class ClubHub {
   listPublicClubs(): ClubSummary[] {
     const out: ClubSummary[] = [];
     for (const club of this.clubs.values()) {
-      if (club.clients.size > 0) {
+      if (club.clients.size > 0 && club.isPublic) {
         out.push(this.toSummary(club));
       }
     }
@@ -161,6 +172,8 @@ export class ClubHub {
       allowedPlatforms: [...club.allowedPlatforms],
       allowGuests: club.allowGuests,
       allowSongRequests: club.allowSongRequests,
+      isPublic: club.isPublic,
+      hasPassword: club.password !== null,
       memberCount: club.clients.size,
       maxMembers: club.maxMembers,
       currentTrack: club.playback.currentTrack,
@@ -168,7 +181,7 @@ export class ClubHub {
     };
   }
 
-  private toState(club: ActiveClub): ClubState {
+  private toState(club: ActiveClub, includeSecretPassword = false): ClubState {
     const members = Array.from(club.clients.values())
       .map((c) => c.member)
       .sort((a, b) => {
@@ -183,6 +196,10 @@ export class ClubHub {
       allowedPlatforms: [...club.allowedPlatforms],
       allowGuests: club.allowGuests,
       allowSongRequests: club.allowSongRequests,
+      isPublic: club.isPublic,
+      hasPassword: club.password !== null,
+      includePasswordInDiscordInvite: club.includePasswordInDiscordInvite,
+      ...(includeSecretPassword ? { password: club.password } : {}),
       maxMembers: club.maxMembers,
       members,
       playback: club.playback,
@@ -191,6 +208,21 @@ export class ClubHub {
       chat: [...club.chat],
       createdAtMs: club.createdAtMs,
     };
+  }
+
+  private broadcastClubState(club: ActiveClub): void {
+    const now = Date.now();
+    for (const conn of club.clients.values()) {
+      const canSeePassword =
+        conn.member.role === 'host' ||
+        conn.member.role === 'dj' ||
+        club.includePasswordInDiscordInvite;
+      this.send(conn.ws, {
+        type: 'club_state',
+        club: this.toState(club, canSeePassword),
+        serverNowMs: now,
+      });
+    }
   }
 
   private send(ws: WebSocket, msg: ClubServerWsMessage): void {
@@ -246,6 +278,7 @@ export class ClubHub {
       deviceId?: string | null;
       displayName: string;
       avatarUrl?: string | null;
+      password?: string | null;
     },
   ): void {
     const code = params.code.trim().toUpperCase();
@@ -286,6 +319,17 @@ export class ClubHub {
       memberId === club.hostMemberId ||
       (!hasActiveHost &&
         (club.clients.size === 0 || params.user?.id === club.hostUserId));
+    if (club.password !== null && !isHost && !existing) {
+      const provided = params.password?.trim() ?? '';
+      if (provided !== club.password) {
+        this.send(ws, {
+          type: 'club_error',
+          message: provided ? 'Incorrect club password.' : 'This club requires a password.',
+        });
+        ws.close(4403, 'Invalid club password');
+        return;
+      }
+    }
     if (isHost) {
       club.hostMemberId = memberId;
     }
@@ -313,11 +357,15 @@ export class ClubHub {
 
     club.clients.set(memberId, { ws, member });
 
+    const canSeePassword =
+      member.role === 'host' ||
+      member.role === 'dj' ||
+      club.includePasswordInDiscordInvite;
     this.send(ws, {
       type: 'club_hello',
       serverNowMs: Date.now(),
       selfMemberId: memberId,
-      club: this.toState(club),
+      club: this.toState(club, canSeePassword),
     });
 
     this.broadcast(
@@ -606,6 +654,7 @@ export class ClubHub {
           members: this.toState(club).members,
           hostMemberId: club.hostMemberId,
         });
+        this.broadcastClubState(club);
         this.pushSystemMessage(
           club,
           msg.role === 'dj'
@@ -652,7 +701,13 @@ export class ClubHub {
       }
 
       case 'club_update_settings': {
-        if (club.hostMemberId !== memberId) return;
+        if (!this.isDjOrHost(club, memberId)) {
+          this.send(sender.ws, {
+            type: 'club_error',
+            message: 'Only the host or a DJ can change club settings.',
+          });
+          return;
+        }
         if (msg.name && msg.name.trim()) {
           club.name = msg.name.trim().slice(0, 64);
         }
@@ -661,6 +716,16 @@ export class ClubHub {
         }
         if (typeof msg.allowSongRequests === 'boolean') {
           club.allowSongRequests = msg.allowSongRequests;
+        }
+        if (typeof msg.isPublic === 'boolean') {
+          club.isPublic = msg.isPublic;
+        }
+        if (msg.password !== undefined) {
+          const cleaned = msg.password?.trim() ?? '';
+          club.password = cleaned.length > 0 ? cleaned.slice(0, 64) : null;
+        }
+        if (typeof msg.includePasswordInDiscordInvite === 'boolean') {
+          club.includePasswordInDiscordInvite = msg.includePasswordInDiscordInvite;
         }
         if (typeof msg.maxMembers === 'number' && Number.isFinite(msg.maxMembers)) {
           club.maxMembers =
@@ -671,11 +736,7 @@ export class ClubHub {
                   Math.min(MAX_CLUB_MEMBERS_CAP, Math.round(msg.maxMembers)),
                 );
         }
-        this.broadcast(club, {
-          type: 'club_state',
-          club: this.toState(club),
-          serverNowMs: Date.now(),
-        });
+        this.broadcastClubState(club);
         break;
       }
 

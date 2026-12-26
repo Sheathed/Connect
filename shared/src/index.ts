@@ -266,6 +266,8 @@ export interface ClubSummary {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  isPublic: boolean;
+  hasPassword: boolean;
   memberCount: number;
   maxMembers: number;
   currentTrack: QueueTrackItem | null;
@@ -279,6 +281,10 @@ export interface ClubState {
   allowedPlatforms: string[];
   allowGuests: boolean;
   allowSongRequests: boolean;
+  isPublic: boolean;
+  hasPassword: boolean;
+  includePasswordInDiscordInvite: boolean;
+  password?: string | null;
   maxMembers: number;
   members: ClubMember[];
   playback: PlaybackSnapshot;
@@ -307,6 +313,9 @@ export type ClubClientWsMessage =
       name?: string;
       allowGuests?: boolean;
       allowSongRequests?: boolean;
+      isPublic?: boolean;
+      password?: string | null;
+      includePasswordInDiscordInvite?: boolean;
       maxMembers?: number;
     }
   | { type: 'club_close' };

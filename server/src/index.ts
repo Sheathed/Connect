@@ -1231,6 +1231,9 @@ app.post('/api/clubs', async (c) => {
     allowedPlatforms?: string[];
     allowGuests?: boolean;
     allowSongRequests?: boolean;
+    isPublic?: boolean;
+    password?: string | null;
+    includePasswordInDiscordInvite?: boolean;
     maxMembers?: number;
     displayName?: string;
     avatarUrl?: string | null;
@@ -1248,6 +1251,9 @@ app.post('/api/clubs', async (c) => {
     allowedPlatforms,
     allowGuests: body.allowGuests !== false,
     allowSongRequests: body.allowSongRequests !== false,
+    isPublic: body.isPublic !== false,
+    password: body.password ?? null,
+    includePasswordInDiscordInvite: body.includePasswordInDiscordInvite === true,
     maxMembers: typeof body.maxMembers === 'number' ? body.maxMembers : 0,
     hostDisplayName: body.displayName?.trim() || auth.user.displayName,
     hostAvatarUrl: body.avatarUrl ?? null,
@@ -1390,6 +1396,7 @@ server.on('upgrade', (req, socket, head) => {
     const displayName =
       url.searchParams.get('displayName')?.trim() || auth?.user.displayName || 'Guest';
     const avatarUrl = url.searchParams.get('avatarUrl')?.trim() || null;
+    const password = url.searchParams.get('password') ?? null;
 
     wss.handleUpgrade(req, socket, head, (ws) => {
       clubHub.handleConnection(ws, {
@@ -1398,6 +1405,7 @@ server.on('upgrade', (req, socket, head) => {
         deviceId: auth?.device?.id ?? null,
         displayName,
         avatarUrl,
+        password,
       });
     });
     return;
