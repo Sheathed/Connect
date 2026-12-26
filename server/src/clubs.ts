@@ -507,6 +507,23 @@ export class ClubHub {
           });
           return;
         }
+        const alreadyInQueue =
+          club.playback.currentTrack?.id === msg.track.id ||
+          club.queue.items.some((t) => t.id === msg.track.id);
+        if (alreadyInQueue) {
+          this.send(sender.ws, {
+            type: 'club_error',
+            message: 'That song is already in the club queue.',
+          });
+          return;
+        }
+        if (club.requests.some((r) => r.track.id === msg.track.id)) {
+          this.send(sender.ws, {
+            type: 'club_error',
+            message: 'That song has already been requested.',
+          });
+          return;
+        }
         const req: ClubSongRequest = {
           id: crypto.randomUUID(),
           track: msg.track,
