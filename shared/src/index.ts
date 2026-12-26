@@ -228,6 +228,7 @@ export type ServerWsMessage =
 // ============================================================================
 
 export type ClubRole = 'host' | 'dj' | 'guest';
+export type ClubInvitePermission = 'everyone' | 'djs' | 'host';
 
 export interface ClubMember {
   id: string;
@@ -267,6 +268,7 @@ export interface ClubSummary {
   allowGuests: boolean;
   allowSongRequests: boolean;
   sharedPlayback: boolean;
+  invitePermission: ClubInvitePermission;
   isPublic: boolean;
   hasPassword: boolean;
   memberCount: number;
@@ -283,6 +285,7 @@ export interface ClubState {
   allowGuests: boolean;
   allowSongRequests: boolean;
   sharedPlayback: boolean;
+  invitePermission: ClubInvitePermission;
   isPublic: boolean;
   hasPassword: boolean;
   includePasswordInDiscordInvite: boolean;
@@ -316,6 +319,7 @@ export type ClubClientWsMessage =
       allowGuests?: boolean;
       allowSongRequests?: boolean;
       sharedPlayback?: boolean;
+      invitePermission?: ClubInvitePermission;
       isPublic?: boolean;
       password?: string | null;
       includePasswordInDiscordInvite?: boolean;

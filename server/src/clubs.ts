@@ -3,6 +3,7 @@ import type { WebSocket } from 'ws';
 import type {
   ClubChatMessage,
   ClubClientWsMessage,
+  ClubInvitePermission,
   ClubMember,
   ClubRole,
   ClubServerWsMessage,
@@ -29,6 +30,7 @@ interface ActiveClub {
   allowGuests: boolean;
   allowSongRequests: boolean;
   sharedPlayback: boolean;
+  invitePermission: ClubInvitePermission;
   isPublic: boolean;
   password: string | null;
   includePasswordInDiscordInvite: boolean;
@@ -87,6 +89,7 @@ export interface CreateClubOptions {
   allowGuests: boolean;
   allowSongRequests: boolean;
   sharedPlayback?: boolean;
+  invitePermission?: ClubInvitePermission;
   isPublic?: boolean;
   password?: string | null;
   includePasswordInDiscordInvite?: boolean;
@@ -126,6 +129,10 @@ export class ClubHub {
       allowGuests: opts.allowGuests,
       allowSongRequests: opts.allowSongRequests,
       sharedPlayback: opts.sharedPlayback === true,
+      invitePermission:
+        opts.invitePermission === 'host' || opts.invitePermission === 'djs'
+          ? opts.invitePermission
+          : 'everyone',
       isPublic: opts.isPublic !== false,
       password: cleanPassword,
       includePasswordInDiscordInvite: opts.includePasswordInDiscordInvite === true,
@@ -176,6 +183,7 @@ export class ClubHub {
       allowGuests: club.allowGuests,
       allowSongRequests: club.allowSongRequests,
       sharedPlayback: club.sharedPlayback,
+      invitePermission: club.invitePermission,
       isPublic: club.isPublic,
       hasPassword: club.password !== null,
       memberCount: club.clients.size,
@@ -201,6 +209,7 @@ export class ClubHub {
       allowGuests: club.allowGuests,
       allowSongRequests: club.allowSongRequests,
       sharedPlayback: club.sharedPlayback,
+      invitePermission: club.invitePermission,
       isPublic: club.isPublic,
       hasPassword: club.password !== null,
       includePasswordInDiscordInvite: club.includePasswordInDiscordInvite,
@@ -215,13 +224,22 @@ export class ClubHub {
     };
   }
 
+  private canMemberInvite(club: ActiveClub, member: ClubMember): boolean {
+    if (club.invitePermission === 'everyone') return true;
+    if (club.invitePermission === 'djs') {
+      return member.role === 'host' || member.role === 'dj';
+    }
+    return member.role === 'host';
+  }
+
   private broadcastClubState(club: ActiveClub): void {
     const now = Date.now();
     for (const conn of club.clients.values()) {
       const canSeePassword =
         conn.member.role === 'host' ||
         conn.member.role === 'dj' ||
-        club.includePasswordInDiscordInvite;
+        (club.includePasswordInDiscordInvite &&
+          this.canMemberInvite(club, conn.member));
       this.send(conn.ws, {
         type: 'club_state',
         club: this.toState(club, canSeePassword),
@@ -369,7 +387,7 @@ export class ClubHub {
     const canSeePassword =
       member.role === 'host' ||
       member.role === 'dj' ||
-      club.includePasswordInDiscordInvite;
+      (club.includePasswordInDiscordInvite && this.canMemberInvite(club, member));
     this.send(ws, {
       type: 'club_hello',
       serverNowMs: Date.now(),
@@ -728,6 +746,13 @@ export class ClubHub {
         }
         if (typeof msg.sharedPlayback === 'boolean') {
           club.sharedPlayback = msg.sharedPlayback;
+        }
+        if (
+          msg.invitePermission === 'everyone' ||
+          msg.invitePermission === 'djs' ||
+          msg.invitePermission === 'host'
+        ) {
+          club.invitePermission = msg.invitePermission;
         }
         if (typeof msg.isPublic === 'boolean') {
           club.isPublic = msg.isPublic;
