@@ -300,6 +300,8 @@ export interface ClubSongRequest {
   requestedByName: string;
   requestedByAvatarUrl?: string | null;
   createdAtMs: number;
+  batchId?: string;
+  batchTitle?: string;
 }
 
 export interface ClubSummary {
@@ -351,6 +353,11 @@ export type ClubClientWsMessage =
   | {
       type: 'club_request_resolve';
       requestId: string;
+      action: 'approve_append' | 'approve_next' | 'reject';
+    }
+  | {
+      type: 'club_request_resolve_batch';
+      requestIds: string[];
       action: 'approve_append' | 'approve_next' | 'reject';
     }
   | { type: 'club_set_role'; targetMemberId: string; role: 'dj' | 'guest' }

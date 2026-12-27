@@ -751,6 +751,8 @@ export class ClubHub {
         const existingRequestIds = new Set<string>(
           club.requests.map((r) => r.track.id),
         );
+        const batchId = crypto.randomUUID().slice(0, 8);
+        const batchTitle = msg.collectionTitle?.trim().slice(0, 120) || undefined;
         let addedCount = 0;
         for (const track of incoming) {
           if (addedCount >= remaining) break;
@@ -766,6 +768,8 @@ export class ClubHub {
             requestedByName: sender.member.displayName,
             requestedByAvatarUrl: sender.member.avatarUrl,
             createdAtMs: Date.now(),
+            batchId,
+            batchTitle,
           });
           addedCount++;
         }
@@ -829,6 +833,76 @@ export class ClubHub {
           this.pushSystemMessage(
             club,
             `${sender.member.displayName} queued "${removed.track.title}" (requested by ${removed.requestedByName})`,
+          );
+        }
+        this.broadcast(club, { type: 'club_requests_update', requests: [...club.requests] });
+        break;
+      }
+
+      case 'club_request_resolve_batch': {
+        if (!this.canControlPlayback(club, memberId)) {
+          this.send(sender.ws, {
+            type: 'club_error',
+            message: 'Only the host or a DJ can manage song requests.',
+          });
+          return;
+        }
+        const idSet = new Set(
+          Array.isArray(msg.requestIds)
+            ? msg.requestIds.map((id) => String(id))
+            : [],
+        );
+        if (idSet.size === 0) return;
+
+        const matched: ClubSongRequest[] = [];
+        const remaining: ClubSongRequest[] = [];
+        for (const req of club.requests) {
+          if (idSet.has(req.id)) {
+            matched.push(req);
+          } else {
+            remaining.push(req);
+          }
+        }
+        if (matched.length === 0) return;
+        club.requests = remaining;
+
+        if (msg.action === 'approve_append' || msg.action === 'approve_next') {
+          const items = [...club.queue.items];
+          let activeIdx = club.queue.currentIndex;
+          const activeTrackId = club.playback.currentTrack?.id;
+          if (activeTrackId) {
+            const foundIdx = items.findIndex((t) => t.id === activeTrackId);
+            if (foundIdx !== -1) activeIdx = foundIdx;
+          }
+          const tracksToAdd = matched.map((r) => r.track);
+          if (msg.action === 'approve_next' && items.length > 0) {
+            const safeActive = Math.max(0, Math.min(activeIdx, items.length - 1));
+            const insertAt = Math.min(safeActive + 1, items.length);
+            items.splice(insertAt, 0, ...tracksToAdd);
+          } else {
+            items.push(...tracksToAdd);
+          }
+          club.queue = {
+            queueRev: club.queue.queueRev + 1,
+            currentIndex:
+              items.length > 0 ? Math.max(0, Math.min(activeIdx, items.length - 1)) : 0,
+            items,
+          };
+          this.broadcast(club, {
+            type: 'club_queue_state',
+            queue: club.queue,
+            fromMemberId: 'system',
+            serverNowMs: Date.now(),
+          });
+          const batchLabel =
+            matched.find((r) => r.batchTitle)?.batchTitle ||
+            matched.find((r) => r.track.album)?.track.album;
+          const requester = matched[0]?.requestedByName ?? 'Guest';
+          this.pushSystemMessage(
+            club,
+            batchLabel
+              ? `${sender.member.displayName} queued ${batchLabel} (${matched.length} ${matched.length === 1 ? 'track' : 'tracks'}, requested by ${requester})`
+              : `${sender.member.displayName} queued ${matched.length} ${matched.length === 1 ? 'track' : 'tracks'} (requested by ${requester})`,
           );
         }
         this.broadcast(club, { type: 'club_requests_update', requests: [...club.requests] });
