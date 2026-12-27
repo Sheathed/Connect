@@ -707,29 +707,30 @@ app.post('/api/connect/sync/history', async (c) => {
      (user_id, platform_id, track_id, played_at_ms, title, artist, album, art_url, art_caption, duration_ms)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  for (const e of incoming) {
-    if (!e.platformId || !e.trackId || !e.playedAtMs) continue;
-    insert.run(
-      auth.user.id,
-      e.platformId,
-      e.trackId,
-      Math.round(e.playedAtMs),
-      e.title ?? '',
-      e.artist ?? '',
-      e.album ?? null,
-      e.artUrl ?? null,
-      e.artCaption ?? null,
-      e.durationMs ?? null,
-    );
-  }
-  // Cap per-user history at latest 1,000 plays
-  database.db
-    .prepare(
-      `DELETE FROM sync_history WHERE user_id = ? AND rowid NOT IN (
-        SELECT rowid FROM sync_history WHERE user_id = ? ORDER BY played_at_ms DESC LIMIT 1000
-      )`,
-    )
-    .run(auth.user.id, auth.user.id);
+  const prune = database.db.prepare(
+    `DELETE FROM sync_history WHERE user_id = ? AND rowid NOT IN (
+      SELECT rowid FROM sync_history WHERE user_id = ? ORDER BY played_at_ms DESC LIMIT 1000
+    )`,
+  );
+  database.transaction(() => {
+    for (const e of incoming) {
+      if (!e.platformId || !e.trackId || !e.playedAtMs) continue;
+      insert.run(
+        auth.user.id,
+        e.platformId,
+        e.trackId,
+        Math.round(e.playedAtMs),
+        e.title ?? '',
+        e.artist ?? '',
+        e.album ?? null,
+        e.artUrl ?? null,
+        e.artCaption ?? null,
+        e.durationMs ?? null,
+      );
+    }
+    // Cap per-user history at latest 1,000 plays
+    prune.run(auth.user.id, auth.user.id);
+  });
 
   hub.notifySyncChanged(auth.user.id, 'history');
   return c.json({ ok: true, merged: incoming.length });
@@ -795,48 +796,49 @@ app.post('/api/connect/sync/search-history', async (c) => {
      ON CONFLICT(user_id, item_type, platform_id, item_id) DO UPDATE SET
        data_json = excluded.data_json, updated_at_ms = excluded.updated_at_ms`,
   );
+  const prune = database.db.prepare(
+    `DELETE FROM sync_search_history WHERE user_id = ? AND rowid NOT IN (
+      SELECT rowid FROM sync_search_history WHERE user_id = ?
+      ORDER BY updated_at_ms DESC LIMIT 50
+    )`,
+  );
   const now = Date.now();
   let merged = 0;
-  for (let index = 0; index < incoming.length; index++) {
-    const entry = incoming[index];
-    if (
-      !entry ||
-      !allowedTypes.has(entry.type) ||
-      typeof entry.platformId !== 'string' ||
-      !entry.platformId ||
-      entry.platformId.length > 64 ||
-      typeof entry.itemId !== 'string' ||
-      !entry.itemId ||
-      entry.itemId.length > 512 ||
-      !entry.data ||
-      typeof entry.data !== 'object' ||
-      Array.isArray(entry.data)
-    ) {
-      continue;
+  database.transaction(() => {
+    for (let index = 0; index < incoming.length; index++) {
+      const entry = incoming[index];
+      if (
+        !entry ||
+        !allowedTypes.has(entry.type) ||
+        typeof entry.platformId !== 'string' ||
+        !entry.platformId ||
+        entry.platformId.length > 64 ||
+        typeof entry.itemId !== 'string' ||
+        !entry.itemId ||
+        entry.itemId.length > 512 ||
+        !entry.data ||
+        typeof entry.data !== 'object' ||
+        Array.isArray(entry.data)
+      ) {
+        continue;
+      }
+      const data = stripSensitiveSearchHistoryData(entry.data) as Record<string, unknown>;
+      data.id = entry.itemId;
+      data.platformId = entry.platformId;
+      const encoded = JSON.stringify(data);
+      if (encoded.length > 32_000) continue;
+      upsert.run(
+        auth.user.id,
+        entry.type,
+        entry.platformId,
+        entry.itemId,
+        encoded,
+        now + index,
+      );
+      merged++;
     }
-    const data = stripSensitiveSearchHistoryData(entry.data) as Record<string, unknown>;
-    data.id = entry.itemId;
-    data.platformId = entry.platformId;
-    const encoded = JSON.stringify(data);
-    if (encoded.length > 32_000) continue;
-    upsert.run(
-      auth.user.id,
-      entry.type,
-      entry.platformId,
-      entry.itemId,
-      encoded,
-      now + index,
-    );
-    merged++;
-  }
-  database.db
-    .prepare(
-      `DELETE FROM sync_search_history WHERE user_id = ? AND rowid NOT IN (
-        SELECT rowid FROM sync_search_history WHERE user_id = ?
-        ORDER BY updated_at_ms DESC LIMIT 50
-      )`,
-    )
-    .run(auth.user.id, auth.user.id);
+    prune.run(auth.user.id, auth.user.id);
+  });
   if (merged > 0) hub.notifySyncChanged(auth.user.id, 'history');
   return c.json({ ok: true, merged });
 });
@@ -891,20 +893,22 @@ app.put('/api/connect/sync/playlists', async (c) => {
        updated_at_ms = MAX(sync_playlists.updated_at_ms, excluded.updated_at_ms)`,
   );
 
-  for (const p of incoming) {
-    if (!p.id || !p.title) continue;
-    upsert.run(
-      auth.user.id,
-      p.id,
-      p.title,
-      p.description ?? null,
-      p.coverUrl ?? null,
-      p.keepOffline ? 1 : 0,
-      p.deleted ? 1 : 0,
-      JSON.stringify(p.tracks ?? []),
-      Math.round(p.updatedAtMs || Date.now()),
-    );
-  }
+  database.transaction(() => {
+    for (const p of incoming) {
+      if (!p.id || !p.title) continue;
+      upsert.run(
+        auth.user.id,
+        p.id,
+        p.title,
+        p.description ?? null,
+        p.coverUrl ?? null,
+        p.keepOffline ? 1 : 0,
+        p.deleted ? 1 : 0,
+        JSON.stringify(p.tracks ?? []),
+        Math.round(p.updatedAtMs || Date.now()),
+      );
+    }
+  });
 
   hub.notifySyncChanged(auth.user.id, 'playlists');
   return c.json({ ok: true });
