@@ -9,14 +9,18 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { cors } from 'hono/cors';
 import * as oidc from 'openid-client';
 import { WebSocketServer } from 'ws';
-import type {
-  AdminConfig,
-  AdminUserSummary,
-  DevicePlatform,
-  HistoryEntry,
-  SearchHistoryEntry,
-  ServerPublicConfig,
-  SyncPlaylist,
+import {
+  CONNECT_MIN_CLIENT_PROTOCOL_VERSION,
+  CONNECT_PROTOCOL_VERSION,
+  CONNECT_SERVER_VERSION,
+  type AdminConfig,
+  type AdminUserSummary,
+  type DevicePlatform,
+  type HistoryEntry,
+  type SearchHistoryEntry,
+  type ServerCapabilities,
+  type ServerPublicConfig,
+  type SyncPlaylist,
 } from '@saturn-connect/shared';
 import {
   SESSION_COOKIE_NAME,
@@ -139,11 +143,25 @@ app.get('/api/time', (c) => {
 
 app.get('/api/config', (c) => {
   const cfg = database.getConfig();
+  const oidcActive =
+    cfg.oidcEnabled && cfg.oidcIssuerUrl.length > 0 && cfg.oidcClientId.length > 0;
+  const capabilities: ServerCapabilities = {
+    settingsSync: true,
+    historySync: true,
+    playlistsSync: true,
+    accountSync: true,
+    clubs: cfg.clubsEnabled,
+    oidc: oidcActive,
+  };
   const payload: ServerPublicConfig = {
     service: 'saturn-connect',
+    serverVersion: CONNECT_SERVER_VERSION,
+    protocolVersion: CONNECT_PROTOCOL_VERSION,
+    minClientProtocolVersion: CONNECT_MIN_CLIENT_PROTOCOL_VERSION,
+    capabilities,
     setupRequired: database.getUserCount() === 0,
     localAuthEnabled: true,
-    oidcEnabled: cfg.oidcEnabled && cfg.oidcIssuerUrl.length > 0 && cfg.oidcClientId.length > 0,
+    oidcEnabled: oidcActive,
     oidcDisplayName: cfg.oidcDisplayName || 'Authentik',
     trustedHeaderEnabled: cfg.trustedHeaderEnabled,
     pauseGraceWindowSec: cfg.pauseGraceWindowSec,

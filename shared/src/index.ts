@@ -87,8 +87,25 @@ export interface QueueSnapshot {
   items: QueueTrackItem[];
 }
 
+export const CONNECT_SERVER_VERSION = '0.2.0';
+export const CONNECT_PROTOCOL_VERSION = 2;
+export const CONNECT_MIN_CLIENT_PROTOCOL_VERSION = 1;
+
+export interface ServerCapabilities {
+  settingsSync: boolean;
+  historySync: boolean;
+  playlistsSync: boolean;
+  accountSync: boolean;
+  clubs: boolean;
+  oidc: boolean;
+}
+
 export interface ServerPublicConfig {
   service: 'saturn-connect';
+  serverVersion?: string;
+  protocolVersion?: number;
+  minClientProtocolVersion?: number;
+  capabilities?: ServerCapabilities;
   setupRequired: boolean;
   localAuthEnabled: boolean;
   oidcEnabled: boolean;
@@ -196,6 +213,10 @@ export type ServerWsMessage =
   | {
       type: 'hello';
       serverNowMs: number;
+      serverVersion?: string;
+      protocolVersion?: number;
+      minClientProtocolVersion?: number;
+      capabilities?: ServerCapabilities;
       user: ConnectUser;
       deviceId: string;
       pauseGraceWindowSec: number;

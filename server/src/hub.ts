@@ -1,13 +1,17 @@
 import type { WebSocket } from 'ws';
-import type {
-  ClientWsMessage,
-  ConnectDevice,
-  ConnectUser,
-  DevicePlatform,
-  PlaybackSnapshot,
-  QueueSnapshot,
-  RemoteCommand,
-  ServerWsMessage,
+import {
+  CONNECT_MIN_CLIENT_PROTOCOL_VERSION,
+  CONNECT_PROTOCOL_VERSION,
+  CONNECT_SERVER_VERSION,
+  type ClientWsMessage,
+  type ConnectDevice,
+  type ConnectUser,
+  type DevicePlatform,
+  type PlaybackSnapshot,
+  type QueueSnapshot,
+  type RemoteCommand,
+  type ServerCapabilities,
+  type ServerWsMessage,
 } from '@saturn-connect/shared';
 import type { ConnectDatabase, DbDeviceRow } from './db.js';
 
@@ -191,9 +195,24 @@ export class ConnectHub {
     state.clients.set(deviceId, client);
 
     const cfg = this.database.getConfig();
+    const oidcActive =
+      cfg.oidcEnabled && cfg.oidcIssuerUrl.length > 0 && cfg.oidcClientId.length > 0;
+    const capabilities: ServerCapabilities = {
+      settingsSync: true,
+      historySync: true,
+      playlistsSync: true,
+      accountSync: true,
+      clubs: cfg.clubsEnabled,
+      oidc: oidcActive,
+    };
+
     this.send(ws, {
       type: 'hello',
       serverNowMs: Date.now(),
+      serverVersion: CONNECT_SERVER_VERSION,
+      protocolVersion: CONNECT_PROTOCOL_VERSION,
+      minClientProtocolVersion: CONNECT_MIN_CLIENT_PROTOCOL_VERSION,
+      capabilities,
       user,
       deviceId,
       pauseGraceWindowSec: cfg.pauseGraceWindowSec,
