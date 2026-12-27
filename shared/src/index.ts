@@ -201,7 +201,9 @@ export type ClientWsMessage =
   | { type: 'queue_update'; queue: QueueSnapshot }
   | { type: 'command'; targetDeviceId?: string; command: RemoteCommand }
   | { type: 'transfer'; targetDeviceId: string; startPlaying?: boolean }
-  | { type: 'claim_active'; startPlaying?: boolean };
+  | { type: 'claim_active'; startPlaying?: boolean }
+  | { type: 'club_presence'; club: ClubHandoffInfo | null }
+  | { type: 'club_transfer_complete'; fromDeviceId: string; code: string };
 
 export type ServerWsMessage =
   | {
@@ -242,6 +244,13 @@ export type ServerWsMessage =
       serverNowMs: number;
     }
   | { type: 'transfer_yield'; toDeviceId: string }
+  | {
+      type: 'club_transfer_receive';
+      fromDeviceId: string;
+      club: ClubHandoffInfo;
+      serverNowMs: number;
+    }
+  | { type: 'club_transfer_yield'; toDeviceId: string; code: string }
   | { type: 'sync_changed'; scope: 'settings' | 'history' | 'playlists' | 'accounts'; updatedAtMs: number };
 
 // ============================================================================
@@ -250,6 +259,18 @@ export type ServerWsMessage =
 
 export type ClubRole = 'host' | 'dj' | 'guest';
 export type ClubInvitePermission = 'everyone' | 'djs' | 'host';
+
+export interface ClubHandoffInfo {
+  serverUrl: string;
+  code: string;
+  name: string;
+  role: ClubRole;
+  displayName: string;
+  avatarUrl?: string | null;
+  password?: string | null;
+  allowedPlatforms: string[];
+  fromMemberId?: string | null;
+}
 
 export interface ClubMember {
   id: string;

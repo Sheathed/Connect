@@ -19,6 +19,7 @@ import type {
 interface ClubClientConn {
   ws: WebSocket;
   member: ClubMember;
+  handedOff?: boolean;
 }
 
 interface ActiveClub {
@@ -286,11 +287,13 @@ export class ClubHub {
     club: ActiveClub,
     desired: string,
     excludeMemberId?: string,
+    alsoExcludeMemberId?: string,
   ): string {
     const base = desired.trim().slice(0, 36) || 'Guest';
     const taken = new Set<string>();
     for (const [id, conn] of club.clients) {
       if (excludeMemberId && id === excludeMemberId) continue;
+      if (alsoExcludeMemberId && id === alsoExcludeMemberId) continue;
       taken.add(conn.member.displayName.trim().toLowerCase());
     }
     if (!taken.has(base.toLowerCase())) return base;
@@ -325,6 +328,7 @@ export class ClubHub {
       displayName: string;
       avatarUrl?: string | null;
       password?: string | null;
+      takeoverMemberId?: string | null;
     },
   ): void {
     const code = params.code.trim().toUpperCase();
@@ -344,12 +348,6 @@ export class ClubHub {
       return;
     }
 
-    if (club.maxMembers > 0 && club.clients.size >= club.maxMembers) {
-      this.send(ws, { type: 'club_error', message: 'This club is full.' });
-      ws.close(4403, 'Club full');
-      return;
-    }
-
     // Use a per-device / per-session memberId so joining from a second device
     // on the same Saturn Connect account never kicks the host's first device.
     const memberId = params.deviceId
@@ -359,13 +357,38 @@ export class ClubHub {
         : `g_${crypto.randomUUID().slice(0, 8)}`;
 
     const existing = club.clients.get(memberId);
+    const rawTakeover = params.takeoverMemberId
+      ? club.clients.get(params.takeoverMemberId)
+      : undefined;
+    const isValidTakeover =
+      rawTakeover !== undefined &&
+      rawTakeover.member.id !== memberId &&
+      ((params.user?.id != null &&
+        rawTakeover.member.userId === params.user.id) ||
+        (rawTakeover.member.isGuestAccount &&
+          (club.password === null ||
+            (params.password?.trim() ?? '') === club.password)));
+    const takeoverTarget = isValidTakeover ? rawTakeover : undefined;
+
+    if (
+      club.maxMembers > 0 &&
+      club.clients.size >= club.maxMembers &&
+      !existing &&
+      !takeoverTarget
+    ) {
+      this.send(ws, { type: 'club_error', message: 'This club is full.' });
+      ws.close(4403, 'Club full');
+      return;
+    }
+
     const hasActiveHost =
       club.hostMemberId.length > 0 && club.clients.has(club.hostMemberId);
     const isHost =
+      takeoverTarget?.member.role === 'host' ||
       memberId === club.hostMemberId ||
       (!hasActiveHost &&
         (club.clients.size === 0 || params.user?.id === club.hostUserId));
-    if (club.password !== null && !isHost && !existing) {
+    if (club.password !== null && !isHost && !existing && !takeoverTarget) {
       const provided = params.password?.trim() ?? '';
       if (provided !== club.password) {
         this.send(ws, {
@@ -382,24 +405,46 @@ export class ClubHub {
 
     const preservedRole: ClubRole = isHost
       ? 'host'
-      : existing?.member.role === 'dj'
+      : takeoverTarget?.member.role === 'dj'
         ? 'dj'
-        : 'guest';
+        : existing?.member.role === 'dj'
+          ? 'dj'
+          : 'guest';
+    if (takeoverTarget) {
+      takeoverTarget.handedOff = true;
+      if (takeoverTarget.member.role === 'host') {
+        takeoverTarget.member.role = 'guest';
+      }
+    }
     if (existing && existing.ws !== ws) {
       try {
         existing.ws.close(4000, 'Reconnected from same device');
       } catch {}
     }
 
-    const rawName = (params.displayName.trim() || params.user?.displayName || 'Guest').slice(0, 40);
+    const rawName = (
+      params.displayName.trim() ||
+      takeoverTarget?.member.displayName ||
+      params.user?.displayName ||
+      'Guest'
+    ).slice(0, 40);
     const member: ClubMember = {
       id: memberId,
       userId: params.user?.id ?? null,
-      displayName: this.uniqueDisplayName(club, rawName, memberId),
-      avatarUrl: params.avatarUrl?.trim() || null,
+      displayName: this.uniqueDisplayName(
+        club,
+        rawName,
+        memberId,
+        takeoverTarget?.member.id,
+      ),
+      avatarUrl:
+        params.avatarUrl?.trim() || takeoverTarget?.member.avatarUrl || null,
       role: preservedRole,
       isGuestAccount: params.user === null,
-      joinedAtMs: existing?.member.joinedAtMs ?? Date.now(),
+      joinedAtMs:
+        takeoverTarget?.member.joinedAtMs ??
+        existing?.member.joinedAtMs ??
+        Date.now(),
     };
 
     club.clients.set(memberId, { ws, member });
@@ -425,7 +470,7 @@ export class ClubHub {
       memberId,
     );
 
-    if (!existing) {
+    if (!existing && !takeoverTarget) {
       this.pushSystemMessage(club, `${member.displayName} joined the club`);
     }
 
@@ -446,6 +491,15 @@ export class ClubHub {
 
       if (club.clients.size === 0) {
         this.clubs.delete(club.code);
+        return;
+      }
+
+      if (current.handedOff) {
+        this.broadcast(club, {
+          type: 'club_members_update',
+          members: this.toState(club).members,
+          hostMemberId: club.hostMemberId,
+        });
         return;
       }
 

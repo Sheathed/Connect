@@ -1502,6 +1502,7 @@ server.on('upgrade', (req, socket, head) => {
       url.searchParams.get('displayName')?.trim() || auth?.user.displayName || 'Guest';
     const avatarUrl = url.searchParams.get('avatarUrl')?.trim() || null;
     const password = url.searchParams.get('password') ?? null;
+    const takeoverMemberId = url.searchParams.get('takeoverMemberId')?.trim() || null;
 
     wss.handleUpgrade(req, socket, head, (ws) => {
       clubHub.handleConnection(ws, {
@@ -1511,6 +1512,7 @@ server.on('upgrade', (req, socket, head) => {
         displayName,
         avatarUrl,
         password,
+        takeoverMemberId,
       });
     });
     return;

@@ -4,6 +4,7 @@ import {
   CONNECT_PROTOCOL_VERSION,
   CONNECT_SERVER_VERSION,
   type ClientWsMessage,
+  type ClubHandoffInfo,
   type ConnectDevice,
   type ConnectUser,
   type DevicePlatform,
@@ -22,6 +23,7 @@ interface ConnectedClient {
   deviceName: string;
   platform: DevicePlatform;
   canPlayAudio: boolean;
+  clubHandoff?: ClubHandoffInfo | null;
 }
 
 interface UserSessionState {
@@ -382,6 +384,37 @@ export class ConnectHub {
         this.routeCommand(state, client, msg.command, msg.targetDeviceId);
         return;
       }
+
+      case 'club_presence': {
+        client.clubHandoff = msg.club ?? null;
+        return;
+      }
+
+      case 'club_transfer_complete': {
+        const fromClient = state.clients.get(msg.fromDeviceId);
+        if (fromClient && fromClient.deviceId !== client.deviceId) {
+          fromClient.clubHandoff = null;
+          this.send(fromClient.ws, {
+            type: 'club_transfer_yield',
+            toDeviceId: client.deviceId,
+            code: msg.code,
+          });
+        }
+        state.playback = {
+          ...state.playback,
+          activeDeviceId: client.deviceId,
+          serverTimestampMs: Date.now(),
+        };
+        this.broadcast(client.user.id, {
+          type: 'devices_update',
+          devices: this.listUserDevices(client.user.id),
+        });
+        this.broadcast(client.user.id, {
+          type: 'playback_state',
+          playback: state.playback,
+        });
+        return;
+      }
     }
   }
 
@@ -468,6 +501,32 @@ export class ConnectHub {
 
     const now = Date.now();
     const prevActiveId = state.playback.activeDeviceId;
+
+    // If an active (or any other) device on this account is currently in a Club,
+    // hand off the Club session instead of doing a detached Connect transfer.
+    let clubSource: ConnectedClient | undefined;
+    const prevClient = prevActiveId ? state.clients.get(prevActiveId) : undefined;
+    if (prevClient?.clubHandoff && prevClient.deviceId !== targetDeviceId) {
+      clubSource = prevClient;
+    } else if (requester.clubHandoff && requester.deviceId !== targetDeviceId) {
+      clubSource = requester;
+    } else {
+      for (const c of state.clients.values()) {
+        if (c.deviceId !== targetDeviceId && c.clubHandoff) {
+          clubSource = c;
+          break;
+        }
+      }
+    }
+    if (clubSource?.clubHandoff) {
+      this.send(target.ws, {
+        type: 'club_transfer_receive',
+        fromDeviceId: clubSource.deviceId,
+        club: clubSource.clubHandoff,
+        serverNowMs: now,
+      });
+      return;
+    }
 
     // Compute exact latency-compensated position at server `now`
     const elapsedMs = state.playback.playing
