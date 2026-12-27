@@ -142,6 +142,13 @@ export class ConnectDatabase {
         updated_at_ms INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS sync_accounts (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        rev INTEGER NOT NULL DEFAULT 1,
+        data_json TEXT NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS sync_history (
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         platform_id TEXT NOT NULL,

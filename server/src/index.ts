@@ -1012,6 +1012,82 @@ app.delete('/api/connect/sync/playlists/:id', (c) => {
 });
 
 // ============================================================================
+// Opt-in Account Credentials Sync (strictly separate from portable settings)
+// ============================================================================
+
+function sanitizeAccountsPayload(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (raw.platformConfigs && typeof raw.platformConfigs === 'object' && !Array.isArray(raw.platformConfigs)) {
+    const cleanPlatforms: Record<string, Record<string, unknown>> = {};
+    for (const [pid, cfg] of Object.entries(raw.platformConfigs as Record<string, unknown>)) {
+      if (cfg && typeof cfg === 'object' && !Array.isArray(cfg)) {
+        cleanPlatforms[pid] = { ...(cfg as Record<string, unknown>) };
+      }
+    }
+    out.platformConfigs = cleanPlatforms;
+  }
+  for (const key of ['lastFMUsername', 'lastFMPassword', 'lastFMAPIKey', 'lastFMAPISecret']) {
+    if (typeof raw[key] === 'string') {
+      out[key] = raw[key];
+    }
+  }
+  return out;
+}
+
+app.get('/api/connect/sync/accounts', (c) => {
+  const auth = requireAuth(c);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const row = database.db
+    .prepare('SELECT rev, data_json, updated_at_ms FROM sync_accounts WHERE user_id = ?')
+    .get(auth.user.id) as { rev: number; data_json: string; updated_at_ms: number } | undefined;
+  if (!row) {
+    return c.json({ rev: 0, updatedAtMs: 0, data: {} });
+  }
+  let data: Record<string, unknown> = {};
+  try {
+    data = sanitizeAccountsPayload(JSON.parse(row.data_json) as Record<string, unknown>);
+  } catch {
+    data = {};
+  }
+  return c.json({
+    rev: row.rev,
+    updatedAtMs: row.updated_at_ms,
+    data,
+  });
+});
+
+app.put('/api/connect/sync/accounts', async (c) => {
+  const auth = requireAuth(c);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  const body = (await c.req.json().catch(() => ({}))) as { data?: Record<string, unknown> };
+  const clean = sanitizeAccountsPayload(body.data ?? {});
+  const now = Date.now();
+  const existing = database.db
+    .prepare('SELECT rev FROM sync_accounts WHERE user_id = ?')
+    .get(auth.user.id) as { rev: number } | undefined;
+  const nextRev = (existing?.rev ?? 0) + 1;
+
+  database.db
+    .prepare(
+      `INSERT INTO sync_accounts (user_id, rev, data_json, updated_at_ms)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET rev = excluded.rev, data_json = excluded.data_json, updated_at_ms = excluded.updated_at_ms`,
+    )
+    .run(auth.user.id, nextRev, JSON.stringify(clean), now);
+
+  // Notify other opted-in devices to pull over HTTPS (never broadcast credentials over WS).
+  hub.notifySyncChanged(auth.user.id, 'accounts');
+  return c.json({ rev: nextRev, updatedAtMs: now });
+});
+
+app.delete('/api/connect/sync/accounts', (c) => {
+  const auth = requireAuth(c);
+  if (!auth) return c.json({ error: 'Unauthorized' }, 401);
+  database.db.prepare('DELETE FROM sync_accounts WHERE user_id = ?').run(auth.user.id);
+  return c.json({ ok: true });
+});
+
+// ============================================================================
 // Admin Endpoints (Family Accounts, Invites, Authentik SSO & Server Config)
 // ============================================================================
 

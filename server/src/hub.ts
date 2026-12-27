@@ -148,7 +148,7 @@ export class ConnectHub {
 
   notifySyncChanged(
     userId: string,
-    scope: 'settings' | 'history' | 'playlists',
+    scope: 'settings' | 'history' | 'playlists' | 'accounts',
     update?: { rev: number; data: Record<string, unknown> },
   ): void {
     this.broadcast(userId, {

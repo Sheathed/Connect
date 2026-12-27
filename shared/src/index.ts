@@ -221,7 +221,7 @@ export type ServerWsMessage =
       serverNowMs: number;
     }
   | { type: 'transfer_yield'; toDeviceId: string }
-  | { type: 'sync_changed'; scope: 'settings' | 'history' | 'playlists'; updatedAtMs: number };
+  | { type: 'sync_changed'; scope: 'settings' | 'history' | 'playlists' | 'accounts'; updatedAtMs: number };
 
 // ============================================================================
 // Listen Together / Clubs Protocol (/api/clubs/* & /api/clubs/ws)
