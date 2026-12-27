@@ -44,7 +44,7 @@ interface ActiveClub {
 }
 
 const MAX_CHAT_HISTORY = 120;
-const MAX_SONG_REQUESTS = 50;
+const MAX_SONG_REQUESTS = 100;
 const MAX_CLUB_MEMBERS_CAP = 500; // sanity cap; 0 = unlimited
 
 function defaultClubPlayback(): PlaybackSnapshot {
@@ -537,7 +537,14 @@ export class ClubHub {
           });
           return;
         }
+        const prevRev = club.queue.queueRev;
+        const prevIds = new Set(club.queue.items.map((t) => `${t.platformId}:${t.id}`));
         const filteredItems = msg.queue.items.filter((t) => this.isTrackAllowed(club, t));
+        // Ignore transient empty-queue wipes when a client is mid-transition.
+        if (filteredItems.length === 0 && club.queue.items.length > 0) {
+          break;
+        }
+        const added = filteredItems.filter((t) => !prevIds.has(`${t.platformId}:${t.id}`));
         const nextIdx =
           filteredItems.length > 0
             ? Math.max(0, Math.min(msg.queue.currentIndex, filteredItems.length - 1))
@@ -557,6 +564,33 @@ export class ClubHub {
           },
           memberId,
         );
+        const customAnnouncement = msg.announcement?.trim();
+        if (customAnnouncement) {
+          this.pushSystemMessage(
+            club,
+            `${sender.member.displayName} queued ${customAnnouncement.slice(0, 160)}`,
+          );
+        } else if (prevRev > 0 && added.length > 0) {
+          if (added.length === 1) {
+            const t = added[0]!;
+            const artistPart = t.artist ? ` by ${t.artist}` : '';
+            this.pushSystemMessage(
+              club,
+              `${sender.member.displayName} queued "${t.title}"${artistPart}`,
+            );
+          } else if (added.length <= 3) {
+            const titles = added.map((t) => `"${t.title}"`).join(', ');
+            this.pushSystemMessage(
+              club,
+              `${sender.member.displayName} queued ${titles}`,
+            );
+          } else {
+            this.pushSystemMessage(
+              club,
+              `${sender.member.displayName} queued ${added.length} tracks`,
+            );
+          }
+        }
         break;
       }
 
@@ -632,6 +666,69 @@ export class ClubHub {
         this.pushSystemMessage(
           club,
           `${sender.member.displayName} requested "${msg.track.title}" by ${msg.track.artist}`,
+        );
+        break;
+      }
+
+      case 'club_request_batch': {
+        if (!club.allowSongRequests && !this.isDjOrHost(club, memberId)) {
+          this.send(sender.ws, {
+            type: 'club_error',
+            message: 'Song requests are currently disabled in this club.',
+          });
+          return;
+        }
+        const incoming = Array.isArray(msg.tracks) ? msg.tracks : [];
+        if (incoming.length === 0) return;
+        const remaining = MAX_SONG_REQUESTS - club.requests.length;
+        if (remaining <= 0) {
+          this.send(sender.ws, {
+            type: 'club_error',
+            message: 'The song request queue is full.',
+          });
+          return;
+        }
+        const existingQueueIds = new Set<string>(
+          club.queue.items.map((t) => t.id),
+        );
+        if (club.playback.currentTrack?.id) {
+          existingQueueIds.add(club.playback.currentTrack.id);
+        }
+        const existingRequestIds = new Set<string>(
+          club.requests.map((r) => r.track.id),
+        );
+        let addedCount = 0;
+        for (const track of incoming) {
+          if (addedCount >= remaining) break;
+          if (!track?.id || !this.isTrackAllowed(club, track)) continue;
+          if (existingQueueIds.has(track.id) || existingRequestIds.has(track.id)) {
+            continue;
+          }
+          existingRequestIds.add(track.id);
+          club.requests.push({
+            id: crypto.randomUUID(),
+            track,
+            requestedById: sender.member.id,
+            requestedByName: sender.member.displayName,
+            requestedByAvatarUrl: sender.member.avatarUrl,
+            createdAtMs: Date.now(),
+          });
+          addedCount++;
+        }
+        if (addedCount === 0) {
+          this.send(sender.ws, {
+            type: 'club_error',
+            message: 'All tracks from this collection are already queued, requested, or on a disallowed platform.',
+          });
+          return;
+        }
+        this.broadcast(club, { type: 'club_requests_update', requests: [...club.requests] });
+        const label = msg.collectionTitle?.trim();
+        this.pushSystemMessage(
+          club,
+          label
+            ? `${sender.member.displayName} requested ${label.slice(0, 120)} (${addedCount} ${addedCount === 1 ? 'track' : 'tracks'})`
+            : `${sender.member.displayName} requested ${addedCount} ${addedCount === 1 ? 'track' : 'tracks'}`,
         );
         break;
       }

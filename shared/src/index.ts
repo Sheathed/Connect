@@ -323,9 +323,10 @@ export interface ClubState {
 export type ClubClientWsMessage =
   | { type: 'clock_sync'; clientSendMs: number }
   | { type: 'club_playback_update'; snapshot: Omit<PlaybackSnapshot, 'activeDeviceId'> }
-  | { type: 'club_queue_update'; queue: QueueSnapshot }
+  | { type: 'club_queue_update'; queue: QueueSnapshot; announcement?: string }
   | { type: 'club_chat_send'; text: string }
   | { type: 'club_request_song'; track: QueueTrackItem }
+  | { type: 'club_request_batch'; tracks: QueueTrackItem[]; collectionTitle?: string }
   | {
       type: 'club_request_resolve';
       requestId: string;
